@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: #14110f;
+  color: #f1e9dd;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #4a3b2c;
+  border-radius: 8px;
+}
+
+/* Onda radar: un anello che si espande e sfuma, per segnalare un click con
+   lo strumento laser attivo. A differenza di `animate-ping` di Tailwind
+   (che si ripete all'infinito), questa deve suonare una volta sola e
+   sparire: per questo è un keyframe dedicato, usato con `forwards`. */
+@keyframes radar-ping {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
