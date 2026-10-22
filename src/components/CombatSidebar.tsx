@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { Minus, Plus, ScrollText, SkipForward, Swords, Trash2, X, XCircle } from 'lucide-react'
+import { Minus, Plus, ScrollText, Skull, SkipForward, Swords, Trash2, X, XCircle } from 'lucide-react'
 import Avatar from './Avatar'
 import { PgCombatStats, PngCombatStats, MostroCombatStats } from './QuickViews'
-import type { Combattimento, Mappa, MapToken, Mostro, Pg, Png } from '../types'
+import type { Combattimento, Incontro, Mappa, MapToken, Mostro, Pg, Png } from '../types'
 
 interface CombatSidebarProps {
   mappa: Mappa
   pgs: Pg[]
   pngs: Png[]
   mostri: Mostro[]
+  incontri: Incontro[]
   resolveIcona: (token: MapToken) => string | undefined
   onClose: () => void
   onAddPartecipante: (tokenId: string) => void
+  onAddIncontro: (incontroId: string) => void
   onRemovePartecipante: (tokenId: string) => void
   onSetIniziativa: (tokenId: string, value: number) => void
   onAdjustHp: (tokenId: string, delta: number) => void
@@ -51,9 +53,11 @@ export default function CombatSidebar({
   pgs,
   pngs,
   mostri,
+  incontri,
   resolveIcona,
   onClose,
   onAddPartecipante,
+  onAddIncontro,
   onRemovePartecipante,
   onSetIniziativa,
   onAdjustHp,
@@ -222,6 +226,23 @@ export default function CombatSidebar({
 
       {!combattimento.attivo && (
         <div className="border-t border-amber-900/30 p-3">
+          {incontri.length > 0 && (
+            <div className="mb-3 max-h-40 space-y-1 overflow-y-auto">
+              <p className="mb-1 text-[11px] uppercase tracking-wide text-amber-100/40">Aggiungi incontro</p>
+              {incontri.map((inc) => (
+                <button
+                  key={inc.id}
+                  onClick={() => onAddIncontro(inc.id)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-amber-100/70 hover:bg-amber-900/20"
+                >
+                  <Skull className="h-4 w-4 shrink-0 text-amber-100/40" />
+                  <span className="truncate">{inc.nome}</span>
+                  <Plus className="ml-auto h-3.5 w-3.5 shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+
           {tokenNonAggiunti.length > 0 && (
             <div className="mb-3 max-h-40 space-y-1 overflow-y-auto">
               <p className="mb-1 text-[11px] uppercase tracking-wide text-amber-100/40">Aggiungi token</p>

@@ -14,6 +14,8 @@ import LuoghiPage from './pages/Luoghi'
 import OggettiArmiPage from './pages/OggettiArmi'
 import IncantesimiPage from './pages/Incantesimi'
 import AppuntiPage from './pages/Appunti'
+import IncontriPage from './pages/Incontri'
+import ScenePage from './pages/Scene'
 import IdeaPage from './pages/Idea'
 import LoadingCardsPage from './pages/LoadingCards'
 import ImmaginiPage from './pages/Immagini'
@@ -78,6 +80,8 @@ function AppShell() {
             <Route path="/oggetti-armi" element={<OggettiArmiPage />} />
             <Route path="/incantesimi" element={<IncantesimiPage />} />
             <Route path="/appunti" element={<AppuntiPage />} />
+            <Route path="/incontri" element={<IncontriPage />} />
+            <Route path="/scene" element={<ScenePage />} />
             <Route path="/idea" element={<IdeaPage />} />
             <Route path="/loading-cards" element={<LoadingCardsPage />} />
             <Route path="/immagini" element={<ImmaginiPage />} />

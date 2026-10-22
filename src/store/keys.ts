@@ -15,5 +15,7 @@ export const STORAGE_KEYS = {
   mappe: 'dnd-master-mappe',
   oggettiMappa: 'dnd-master-oggetti-mappa',
   mostri: 'dnd-master-mostri',
+  incontri: 'dnd-master-incontri',
+  scene: 'dnd-master-scene',
   gruppiMappe: 'dnd-master-gruppi-mappe',
 } as const

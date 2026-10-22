@@ -291,6 +291,29 @@ export interface Mostro extends BaseEntity {
   descrizione?: string
 }
 
+// Un tipo di mostro e quante copie prevede l'incontro (es. "4x Goblin").
+export interface IncontroMostro {
+  mostroId: string
+  quantita: number
+}
+
+// Un incontro pre-preparato (sezione generale "Incontri"): un elenco di
+// mostri con relativa quantità, pensato per essere richiamato da Map Mode
+// con un click e far apparire di colpo tutti i loro token sulla mappa e
+// come partecipanti al combattimento, pronti per l'iniziativa.
+export interface Incontro extends BaseEntity {
+  nome: string
+  mostri: IncontroMostro[]
+}
+
+// Una scena pre-scritta (sezione generale "Scene"): un nome e una
+// descrizione anche molto lunga, da ritrovare e leggere al volo da Map Mode
+// mentre si gestisce la mappa, senza doverla ridigitare o tenerla altrove.
+export interface Scena extends BaseEntity {
+  nome: string
+  descrizione: string
+}
+
 export interface Evento extends BaseEntity {
   titolo: string
   descrizione?: string

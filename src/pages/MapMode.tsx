@@ -11,8 +11,10 @@ import {
   FolderPlus,
   MonitorPlay,
   MonitorX,
+  Clapperboard,
   Plus,
   RotateCcw,
+  Search,
   StickyNote,
   Trash2,
 } from 'lucide-react'
@@ -56,6 +58,7 @@ import type {
   Fazione,
   FogStroke,
   GruppoMappe,
+  Incontro,
   Mappa,
   MapToken,
   Mostro,
@@ -63,6 +66,7 @@ import type {
   Pg,
   Png,
   Quest,
+  Scena,
   TagliaCreatura,
 } from '../types'
 
@@ -108,6 +112,8 @@ export default function MapModePage() {
   const { items: pgs } = useCollection<Pg>(STORAGE_KEYS.pg)
   const { items: pngs } = useCollection<Png>(STORAGE_KEYS.png)
   const { items: mostri } = useCollection<Mostro>(STORAGE_KEYS.mostri)
+  const { items: incontri } = useCollection<Incontro>(STORAGE_KEYS.incontri)
+  const { items: scene } = useCollection<Scena>(STORAGE_KEYS.scene)
   const { items: fazioni } = useCollection<Fazione>(STORAGE_KEYS.fazione)
   const { items: quest } = useCollection<Quest>(STORAGE_KEYS.quest)
   const {
@@ -128,6 +134,14 @@ export default function MapModePage() {
   )
   const [isQuickNoteOpen, setIsQuickNoteOpen] = useState(false)
   const [quickNoteText, setQuickNoteText] = useState('')
+
+  // Bottone "Scene" in alto: ritrova e legge al volo una scena già scritta
+  // nella sezione generale Scene, senza uscire da Map Mode. isSceneBrowserOpen
+  // apre il modale; sceneLettaId, quando impostato, mostra il testo intero di
+  // quella scena invece dell'elenco con la ricerca.
+  const [isSceneBrowserOpen, setIsSceneBrowserOpen] = useState(false)
+  const [sceneSearch, setSceneSearch] = useState('')
+  const [sceneLettaId, setSceneLettaId] = useState<string | null>(null)
 
   const [managerTab, setManagerTab] = useState<ManagerTab>('mappe')
   const [currentGroupId, setCurrentGroupId] = useState<string | null>(null)
@@ -186,6 +200,22 @@ export default function MapModePage() {
     setIsQuickNoteOpen((current) => !current)
     setQuickNoteText('')
   }
+
+  const openSceneBrowser = () => {
+    setSceneSearch('')
+    setSceneLettaId(null)
+    setIsSceneBrowserOpen(true)
+  }
+
+  const closeSceneBrowser = () => {
+    setIsSceneBrowserOpen(false)
+    setSceneLettaId(null)
+  }
+
+  const sceneFiltrate = scene
+    .filter((s) => s.nome.toLowerCase().includes(sceneSearch.trim().toLowerCase()))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+  const sceneLetta = sceneLettaId ? (scene.find((s) => s.id === sceneLettaId) ?? null) : null
 
   // Cmd/Ctrl+J apre/chiude la tendina per l'appunto rapido, da qualunque
   // punto ci si trovi in Map Mode (mappa, gestione mostri, ecc.) — non solo
@@ -473,6 +503,81 @@ export default function MapModePage() {
         ...attuale,
         partecipanti: [...attuale.partecipanti, nuovoPartecipante],
         ordine: attuale.attivo ? [...attuale.ordine, tokenId] : attuale.ordine,
+      },
+    })
+    setIsCombatSidebarOpen(true)
+  }
+
+  // Posiziona in un angolo libero della mappa i token di un incontro, in un
+  // blocco compatto: parte subito sotto al token più in basso già presente
+  // (per non sovrapporsi a quanto piazzato a mano) e scorre le celle da
+  // sinistra a destra, andando a capo quando supera MAX_COL. I mostri dello
+  // stesso tipo vengono numerati (es. "Goblin 1", "Goblin 2") solo se ce ne è
+  // più di uno, per restare leggibili nella barra dei turni.
+  const MAX_COL_INCONTRO = 10
+  const placeIncontroTokens = (voci: { mostro: Mostro; quantita: number }[]): MapToken[] => {
+    if (!selectedMap) return []
+    let row = selectedMap.tokens.reduce((max, t) => Math.max(max, t.row + (t.dimensione ?? 1)), 0)
+    let col = 0
+    let rowMaxDim = 1
+    const nuovi: MapToken[] = []
+    for (const { mostro, quantita } of voci) {
+      const dimensione = taglieToDimensione(mostro.taglia)
+      for (let i = 0; i < quantita; i++) {
+        if (col > 0 && col + dimensione > MAX_COL_INCONTRO) {
+          col = 0
+          row += rowMaxDim
+          rowMaxDim = 1
+        }
+        nuovi.push({
+          id: crypto.randomUUID(),
+          tipo: 'mostro',
+          refId: mostro.id,
+          nome: quantita > 1 ? `${mostro.nome} ${i + 1}` : mostro.nome,
+          col,
+          row,
+          dimensione,
+        })
+        col += dimensione
+        rowMaxDim = Math.max(rowMaxDim, dimensione)
+      }
+    }
+    return nuovi
+  }
+
+  // "Aggiungi incontro" nella barra del combattimento: crea di colpo tutti i
+  // token dei mostri dell'incontro scelto, li piazza sulla mappa e li
+  // aggiunge come partecipanti al combattimento (iniziativa a 0, da
+  // compilare a mano) — resta solo da aggiungere i token dei pg e tutte le
+  // iniziative prima di avviare il combattimento.
+  const handleAddIncontro = (incontroId: string) => {
+    if (!selectedMap) return
+    const incontro = incontri.find((i) => i.id === incontroId)
+    if (!incontro) return
+    const voci = incontro.mostri
+      .map((v) => ({ mostro: mostri.find((m) => m.id === v.mostroId), quantita: v.quantita }))
+      .filter((v): v is { mostro: Mostro; quantita: number } => !!v.mostro && v.quantita > 0)
+    if (voci.length === 0) return
+
+    const nuoviToken = placeIncontroTokens(voci)
+    if (nuoviToken.length === 0) return
+
+    const attuale: Combattimento = selectedMap.combattimento ?? {
+      attivo: false,
+      partecipanti: [],
+      ordine: [],
+      turnoIndex: 0,
+    }
+    const nuoviPartecipanti: CombattimentoPartecipante[] = nuoviToken.map((t) => {
+      const hpMassimi = parseHpMassimi(t)
+      return { tokenId: t.id, iniziativa: 0, hpMassimi, hpAttuali: hpMassimi }
+    })
+    updateMappa(selectedMap.id, {
+      tokens: [...selectedMap.tokens, ...nuoviToken],
+      combattimento: {
+        ...attuale,
+        partecipanti: [...attuale.partecipanti, ...nuoviPartecipanti],
+        ordine: attuale.attivo ? [...attuale.ordine, ...nuoviToken.map((t) => t.id)] : attuale.ordine,
       },
     })
     setIsCombatSidebarOpen(true)
@@ -778,6 +883,14 @@ export default function MapModePage() {
             </button>
           )}
 
+          <button
+            onClick={openSceneBrowser}
+            title="Scene"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-amber-100/70 hover:bg-amber-900/60 hover:text-amber-100"
+          >
+            <Clapperboard className="h-4 w-4" />
+          </button>
+
           <div className="relative">
             <button
               onClick={toggleQuickNote}
@@ -812,6 +925,58 @@ export default function MapModePage() {
           </div>
         </div>
       </div>
+
+      {isSceneBrowserOpen && (
+        <Modal title={sceneLetta ? sceneLetta.nome : 'Scene'} onClose={closeSceneBrowser}>
+          {sceneLetta ? (
+            <div>
+              <button
+                onClick={() => setSceneLettaId(null)}
+                className="mb-3 flex items-center gap-1.5 text-sm text-amber-100/60 hover:text-amber-100"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Torna all'elenco
+              </button>
+              <div className="max-h-[60vh] overflow-y-auto pr-1">
+                <p className="whitespace-pre-wrap text-sm text-amber-100/80">{sceneLetta.descrizione}</p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-100/40" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={sceneSearch}
+                  onChange={(e) => setSceneSearch(e.target.value)}
+                  placeholder="Cerca per nome..."
+                  className="w-full rounded-lg border border-amber-900/40 bg-[#14110f] px-9 py-2 text-sm text-amber-100 outline-none focus:border-amber-600"
+                />
+              </div>
+              {scene.length === 0 ? (
+                <p className="text-sm text-amber-100/40">
+                  Non hai ancora scritto nessuna scena. Creane una nella sezione Scene.
+                </p>
+              ) : sceneFiltrate.length === 0 ? (
+                <p className="text-sm text-amber-100/40">Nessuna scena trovata con questo nome.</p>
+              ) : (
+                <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+                  {sceneFiltrate.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => setSceneLettaId(s.id)}
+                      className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm text-amber-100/80 hover:bg-amber-900/20"
+                    >
+                      <span className="truncate">{s.nome}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
 
       <div className="min-h-0 flex-1">
         {!selectedMap ? (
@@ -944,9 +1109,11 @@ export default function MapModePage() {
                 pgs={pgs}
                 pngs={pngs}
                 mostri={mostri}
+                incontri={incontri}
                 resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
                 onClose={() => setIsCombatSidebarOpen(false)}
                 onAddPartecipante={handleAddPartecipante}
+                onAddIncontro={handleAddIncontro}
                 onRemovePartecipante={handleRemovePartecipante}
                 onSetIniziativa={handleSetIniziativa}
                 onAdjustHp={handleAdjustHp}
