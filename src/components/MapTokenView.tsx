@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
-import { EyeOff, Minus, Plus, X } from 'lucide-react'
+import { EyeOff, Link2, Minus, Plus, X } from 'lucide-react'
 import { nextSizeStep } from '../constants/mapSizes'
 import { getCondizioneDef } from '../constants/conditions'
 import { tokenDragChannel } from '../store/tokenDragChannel'
+import { useStoredImage } from '../hooks/useStoredImage'
 import type { MapToken, UnitaMisuraMappa } from '../types'
 
 interface MapTokenViewProps {
@@ -24,6 +25,9 @@ interface MapTokenViewProps {
   valoreLato?: number
   unitaMisura?: UnitaMisuraMappa
   icona?: string
+  /** Id di un'immagine salvata in IndexedDB (vedi store/imageStore.ts): se
+   * presente ha la precedenza su `icona`. */
+  iconaId?: string
   interactive?: boolean
   /** Click su un token interattivo: apre il menu del token (scheda,
    * nascondi, condizioni) nella posizione dello schermo indicata. */
@@ -31,6 +35,11 @@ interface MapTokenViewProps {
   onRemove?: (tokenId: string) => void
   onResize?: (tokenId: string, dimensione: number) => void
   onMove?: (tokenId: string, col: number, row: number) => void
+  /** Solo per token di tipo 'tunnel': apre la scelta della mappa collegata.
+   * Il click normale sul tunnel passa invece direttamente a quella mappa
+   * (gestito da chi passa `onTokenMenu`), quindi serve un'azione separata
+   * per cambiare o impostare il collegamento. */
+  onEditLink?: () => void
 }
 
 // Sotto questa soglia (in pixel schermo) un trascinamento viene considerato
@@ -76,17 +85,21 @@ export default function MapTokenView({
   valoreLato,
   unitaMisura = 'ft',
   icona,
+  iconaId,
   interactive = false,
   onTokenMenu,
   onRemove,
   onResize,
   onMove,
+  onEditLink,
 }: MapTokenViewProps) {
   const canOpenMenu = interactive && !!onTokenMenu
+  const storedIcona = useStoredImage(iconaId)
+  const iconaRisolta = iconaId ? storedIcona : icona
 
   const dimensione = token.dimensione ?? 1
   const size = cell * dimensione
-  const isCreatura = token.tipo !== 'oggetto'
+  const isCreatura = token.tipo !== 'oggetto' && token.tipo !== 'tunnel'
 
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
   const dragStart = useRef<{ x: number; y: number } | null>(null)
@@ -205,11 +218,25 @@ export default function MapTokenView({
   const top = isDragging ? baseTop + dragOffset.y : liveOverride ? liveOverride.top : baseTop
   const condizioni = token.condizioni ?? []
 
+  // Spostamento rispetto alla posizione di riposo (baseLeft/baseTop), sia
+  // che il trascinamento sia in corso qui (dragOffset) sia che arrivi "in
+  // diretta" da un'altra finestra (liveOverride): il token persistito non
+  // cambia finché il trascinamento non termina, quindi baseLeft/baseTop
+  // restano la posizione di partenza valida in entrambi i casi. Questo
+  // permette di mostrare il righello della distanza anche sulla finestra
+  // che NON sta trascinando (es. lo schermo spettatore mentre il DM sposta
+  // il token sul presentatore, e viceversa).
+  const activeOffset = isDragging
+    ? dragOffset
+    : liveOverride
+      ? { x: liveOverride.left - baseLeft, y: liveOverride.top - baseTop }
+      : null
+
   // Distanza percorsa durante il trascinamento (in caselle, convertita
   // nell'unità di misura configurata sulla mappa), da mostrare accanto a
   // una riga che va dalla posizione di partenza a quella attuale.
-  const showRuler = isDragging && !!valoreLato && (dragOffset.x !== 0 || dragOffset.y !== 0)
-  const distanzaCaselle = showRuler ? Math.hypot(dragOffset.x, dragOffset.y) / cell : 0
+  const showRuler = !!activeOffset && !!valoreLato && (activeOffset.x !== 0 || activeOffset.y !== 0)
+  const distanzaCaselle = showRuler ? Math.hypot(activeOffset!.x, activeOffset!.y) / cell : 0
   const distanzaValore = showRuler ? Math.round(distanzaCaselle * (valoreLato as number) * 10) / 10 : 0
   const distanzaLabel = `${distanzaValore} ${unitaMisura === 'm' ? 'm' : 'ft'}`
 
@@ -246,22 +273,22 @@ export default function MapTokenView({
           <line
             x1={0}
             y1={0}
-            x2={-dragOffset.x}
-            y2={-dragOffset.y}
+            x2={-activeOffset!.x}
+            y2={-activeOffset!.y}
             stroke="rgba(251,191,36,0.9)"
-            strokeWidth={2}
-            strokeDasharray="5 4"
+            strokeWidth={3}
+            strokeDasharray="6 5"
           />
-          <circle cx={-dragOffset.x} cy={-dragOffset.y} r={4} fill="rgba(251,191,36,0.9)" />
+          <circle cx={-activeOffset!.x} cy={-activeOffset!.y} r={6} fill="rgba(251,191,36,0.9)" />
           <text
-            x={-dragOffset.x / 2}
-            y={-dragOffset.y / 2 - 10}
+            x={-activeOffset!.x / 2}
+            y={-activeOffset!.y / 2 - 16}
             textAnchor="middle"
-            fontSize={15}
+            fontSize={26}
             fontWeight={700}
             fill="#fde68a"
             stroke="#1b1712"
-            strokeWidth={3}
+            strokeWidth={4}
             paintOrder="stroke"
           >
             {distanzaLabel}
@@ -319,6 +346,20 @@ export default function MapTokenView({
         </button>
       )}
 
+      {interactive && onEditLink && (
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onEditLink()
+          }}
+          title="Scegli la mappa collegata"
+          className="absolute -left-2 -bottom-2 z-20 hidden h-5 w-5 items-center justify-center rounded-full bg-[#1b1712] text-amber-100/80 ring-2 ring-[#14110f] hover:bg-amber-900/60 group-hover:flex"
+        >
+          <Link2 className="h-3 w-3" />
+        </button>
+      )}
+
       {interactive && onResize && (
         <div className="absolute -bottom-2 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 group-hover:flex">
           <button
@@ -352,16 +393,30 @@ export default function MapTokenView({
           isCreatura ? 'rounded-full' : 'rounded-md',
           interactive && token.nascosto
             ? 'border-sky-400 outline outline-2 -outline-offset-1 outline-sky-400/90'
-            : 'border-amber-500/60 outline outline-1 -outline-offset-1 outline-black/80',
+            : token.tipo === 'tunnel'
+              ? 'border-violet-400 outline outline-2 -outline-offset-1 outline-violet-400/80'
+              : 'border-amber-500/60 outline outline-1 -outline-offset-1 outline-black/80',
         ].join(' ')}
         style={{ opacity: interactive && token.nascosto ? HIDDEN_TOKEN_OPACITY : undefined }}
       >
-        {icona ? (
-          <img src={icona} alt={token.nome} className="h-full w-full object-cover" draggable={false} />
+        {iconaRisolta ? (
+          <img src={iconaRisolta} alt={token.nome} className="h-full w-full object-cover" draggable={false} />
         ) : (
           <span className="px-1 text-center text-[10px] font-medium leading-tight text-amber-100">
             {token.nome}
           </span>
+        )}
+        {/* Un tunnel mostra come icona la miniatura della mappa collegata:
+            miniature di mappe diverse possono sembrarsi molto, quindi il
+            nome va scritto direttamente sul token (non solo nel tooltip),
+            così si distingue a colpo d'occhio anche senza aprirlo. */}
+        {token.tipo === 'tunnel' && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/75 px-1 text-center font-semibold leading-tight text-violet-100"
+            style={{ fontSize: Math.max(8, Math.min(size * 0.16, 12)) }}
+          >
+            {token.nome}
+          </div>
         )}
       </div>
     </div>

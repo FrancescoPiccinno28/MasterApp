@@ -1,16 +1,22 @@
 import { User } from 'lucide-react'
+import { useStoredImage } from '../hooks/useStoredImage'
 
 interface AvatarProps {
   src?: string
+  /** Id di un'immagine salvata in IndexedDB (vedi store/imageStore.ts): se
+   * presente ha la precedenza su `src`. */
+  fotoId?: string
   size?: number
 }
 
-export default function Avatar({ src, size = 44 }: AvatarProps) {
+export default function Avatar({ src, fotoId, size = 44 }: AvatarProps) {
+  const stored = useStoredImage(fotoId)
+  const resolved = fotoId ? stored : src
   const style = { width: size, height: size }
-  if (src) {
+  if (resolved) {
     return (
       <img
-        src={src}
+        src={resolved}
         alt=""
         style={style}
         className="shrink-0 rounded-full border border-amber-900/40 object-cover"

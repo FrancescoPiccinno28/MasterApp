@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Shield, Swords, X } from 'lucide-react'
 import { CONDIZIONI } from '../constants/conditions'
+import { useStoredImage } from '../hooks/useStoredImage'
 import type { CondizioneId, TokenCondizione } from '../types'
 
 interface TokenMenuProps {
@@ -8,6 +9,9 @@ interface TokenMenuProps {
   y: number
   nome: string
   icona?: string
+  /** Id di un'immagine salvata in IndexedDB (vedi store/imageStore.ts): se
+   * presente ha la precedenza su `icona`. */
+  iconaId?: string
   canOpenSheet: boolean
   onOpenSheet: () => void
   nascosto: boolean
@@ -32,6 +36,7 @@ export default function TokenMenu({
   y,
   nome,
   icona,
+  iconaId,
   canOpenSheet,
   onOpenSheet,
   nascosto,
@@ -45,6 +50,8 @@ export default function TokenMenu({
 }: TokenMenuProps) {
   const [showCondizioni, setShowCondizioni] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const storedIcona = useStoredImage(iconaId)
+  const iconaRisolta = iconaId ? storedIcona : icona
 
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
@@ -71,8 +78,8 @@ export default function TokenMenu({
           title={canOpenSheet ? 'Apri scheda' : 'Nessuna scheda collegata'}
           className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-900/40 bg-[#14110f] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {icona ? (
-            <img src={icona} alt="" className="h-full w-full object-cover" />
+          {iconaRisolta ? (
+            <img src={iconaRisolta} alt="" className="h-full w-full object-cover" />
           ) : (
             <Swords className="h-5 w-5 text-amber-100/50" />
           )}

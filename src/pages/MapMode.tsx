@@ -27,6 +27,8 @@ import MapTokenView from '../components/MapTokenView'
 import TokenMenu from '../components/TokenMenu'
 import CombatSidebar from '../components/CombatSidebar'
 import TurnOrderStrip from '../components/TurnOrderStrip'
+import NotaMarker from '../components/NotaMarker'
+import TunnelModal from '../components/TunnelModal'
 import MapToolbar from '../components/MapToolbar'
 import type { FogBrushMode, MapTool } from '../components/MapToolbar'
 import ShapeOverlay from '../components/ShapeOverlay'
@@ -48,7 +50,7 @@ import { useMappaImage } from '../hooks/useMappaImage'
 import { saveImage, deleteImage } from '../store/imageStore'
 import { usePinchZoom } from '../hooks/usePinchZoom'
 import { spectatorChannel, useSpectatorPresentazione } from '../store/spectatorChannel'
-import { resolveTokenIcona } from '../utils/mapTokens'
+import { resolveTokenIcona, resolveTunnelMappa } from '../utils/mapTokens'
 import { taglieToDimensione } from '../constants/mapSizes'
 import type {
   Appunto,
@@ -57,11 +59,13 @@ import type {
   CondizioneId,
   Fazione,
   FogStroke,
+  GruppoIncontri,
   GruppoMappe,
   Incontro,
   Mappa,
   MapToken,
   Mostro,
+  NotaMappa,
   OggettoMappa,
   Pg,
   Png,
@@ -113,6 +117,7 @@ export default function MapModePage() {
   const { items: pngs } = useCollection<Png>(STORAGE_KEYS.png)
   const { items: mostri } = useCollection<Mostro>(STORAGE_KEYS.mostri)
   const { items: incontri } = useCollection<Incontro>(STORAGE_KEYS.incontri)
+  const { items: gruppiIncontri } = useCollection<GruppoIncontri>(STORAGE_KEYS.gruppiIncontri)
   const { items: scene } = useCollection<Scena>(STORAGE_KEYS.scene)
   const { items: fazioni } = useCollection<Fazione>(STORAGE_KEYS.fazione)
   const { items: quest } = useCollection<Quest>(STORAGE_KEYS.quest)
@@ -156,6 +161,9 @@ export default function MapModePage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
   const [isCombatSidebarOpen, setIsCombatSidebarOpen] = useState(false)
   const [activeTool, setActiveTool] = useState<MapTool>('nessuno')
+  const [editingNotaId, setEditingNotaId] = useState<string | null>(null)
+  const [notaForm, setNotaForm] = useState({ numero: '', titolo: '', testo: '' })
+  const [tunnelEditId, setTunnelEditId] = useState<string | null>(null)
   const [overlayShape, setOverlayShape] = useState<OverlayShape>('cerchio')
   const [drawingOverlay, setDrawingOverlay] = useState<{
     shape: OverlayShape
@@ -178,6 +186,13 @@ export default function MapModePage() {
   const [tokenMenu, setTokenMenu] = useState<{ tokenId: string; x: number; y: number } | null>(null)
   const mapInnerRef = useRef<HTMLDivElement>(null)
   const { zoom, ref: scrollRef, resetZoom } = usePinchZoom({ min: 0.25, max: 4 })
+  // Elemento scrollabile sottostante lo zoom "a pizzico": usePinchZoom
+  // espone solo una ref callback, quindi per leggere/scrivere scrollLeft e
+  // scrollTop durante il pan (tenere premuto e trascinare per spostare la
+  // mappa) teniamo anche un riferimento diretto allo stesso nodo DOM.
+  const scrollElRef = useRef<HTMLDivElement | null>(null)
+  const panStart = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null)
+  const [isPanning, setIsPanning] = useState(false)
 
   const selectedMap = mappe.find((m) => m.id === selectedMapId) ?? null
   const mapImage = useMappaImage(selectedMap)
@@ -746,7 +761,24 @@ export default function MapModePage() {
   }
 
   const handleMapPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeTool === 'nessuno') return
+    if (activeTool === 'nessuno') {
+      // Nessuno strumento attivo: tenendo premuto il tasto sinistro e
+      // trascinando si sposta la mappa (pan), come su una mappa vera,
+      // invece di dover usare le barre di scorrimento. Token, segnalini e
+      // gli altri controlli sopra la mappa fermano la propagazione del
+      // proprio pointerdown prima che arrivi qui, quindi questo scatta
+      // solo cliccando sullo sfondo.
+      if (e.button !== 0 || !scrollElRef.current) return
+      panStart.current = {
+        x: e.clientX,
+        y: e.clientY,
+        scrollLeft: scrollElRef.current.scrollLeft,
+        scrollTop: scrollElRef.current.scrollTop,
+      }
+      setIsPanning(true)
+      ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+      return
+    }
     const p = getNaturalPoint(e)
     if (!p) return
     if (activeTool === 'fog') {
@@ -774,11 +806,58 @@ export default function MapModePage() {
       setTimeout(() => {
         setPings((current) => current.filter((ping) => ping.id !== id))
       }, RADAR_PING_TOTAL_MS)
+    } else if (activeTool === 'nota' && selectedMap) {
+      // Click con lo strumento note attivo: crea subito un nuovo segnalino
+      // numerato nel punto cliccato e apre la sua descrizione per scriverla
+      // al volo. Resta attivo per aggiungerne altri senza dover ricliccare
+      // il pulsante ogni volta.
+      // L'incremento automatico considera solo le etichette puramente
+      // numeriche già usate (es. "2b" viene ignorata): la numerazione resta
+      // comunque liberamente modificabile dopo la creazione.
+      const numeriEsistenti = (selectedMap.note ?? [])
+        .map((n) => Number(n.numero))
+        .filter((n) => Number.isInteger(n))
+      const prossimoNumero = numeriEsistenti.length > 0 ? Math.max(...numeriEsistenti) + 1 : 1
+      const nuovaNota: NotaMappa = {
+        id: crypto.randomUUID(),
+        numero: String(prossimoNumero),
+        x: p.x,
+        y: p.y,
+        dimensione: 1,
+        testo: '',
+      }
+      updateMappa(selectedMap.id, { note: [...(selectedMap.note ?? []), nuovaNota] })
+      setEditingNotaId(nuovaNota.id)
+      setNotaForm({ numero: nuovaNota.numero, titolo: '', testo: '' })
+    } else if (activeTool === 'tunnel' && selectedMap) {
+      // Click con lo strumento tunnel attivo: piazza subito il token nel
+      // punto cliccato (stessa logica col/row del drop dalla palette) e
+      // apre la scelta della mappa collegata. Icona e nome del token sono
+      // risolti dinamicamente dalla mappa scelta (vedi utils/mapTokens.ts),
+      // non copiati qui.
+      const col = Math.max(0, Math.floor((p.x - gridOffsetX) / cell))
+      const row = Math.max(0, Math.floor((p.y - gridOffsetY) / cell))
+      const nuovoTunnel: MapToken = {
+        id: crypto.randomUUID(),
+        tipo: 'tunnel',
+        nome: 'Tunnel',
+        col,
+        row,
+        dimensione: 1,
+      }
+      updateMappa(selectedMap.id, { tokens: [...selectedMap.tokens, nuovoTunnel] })
+      setTunnelEditId(nuovoTunnel.id)
     }
   }
 
   const handleMapPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeTool === 'nessuno') return
+    if (activeTool === 'nessuno') {
+      if (panStart.current && scrollElRef.current) {
+        scrollElRef.current.scrollLeft = panStart.current.scrollLeft - (e.clientX - panStart.current.x)
+        scrollElRef.current.scrollTop = panStart.current.scrollTop - (e.clientY - panStart.current.y)
+      }
+      return
+    }
     const p = getNaturalPoint(e)
     if (!p) return
     if (activeTool === 'fog') {
@@ -826,12 +905,65 @@ export default function MapModePage() {
     updateMappa(selectedMap.id, { fog: [], fogCoperta: false })
   }
 
+  const handleSaveNota = () => {
+    if (!selectedMap || !editingNotaId) return
+    updateMappa(selectedMap.id, {
+      note: (selectedMap.note ?? []).map((n) =>
+        n.id === editingNotaId
+          ? {
+              ...n,
+              numero: notaForm.numero.trim() || n.numero,
+              titolo: notaForm.titolo.trim() || undefined,
+              testo: notaForm.testo,
+            }
+          : n,
+      ),
+    })
+    setEditingNotaId(null)
+  }
+
+  const handleDeleteNota = (id: string) => {
+    if (!selectedMap) return
+    updateMappa(selectedMap.id, { note: (selectedMap.note ?? []).filter((n) => n.id !== id) })
+    setEditingNotaId(null)
+  }
+
+  const openNota = (nota: NotaMappa) => {
+    setEditingNotaId(nota.id)
+    setNotaForm({ numero: nota.numero, titolo: nota.titolo ?? '', testo: nota.testo })
+  }
+
+  const handleResizeNota = (id: string, dimensione: number) => {
+    if (!selectedMap) return
+    updateMappa(selectedMap.id, {
+      note: (selectedMap.note ?? []).map((n) => (n.id === id ? { ...n, dimensione } : n)),
+    })
+  }
+
+  const handleSaveTunnel = (mappaCollegataId: string | undefined) => {
+    if (!selectedMap || !tunnelEditId) return
+    updateMappa(selectedMap.id, {
+      tokens: selectedMap.tokens.map((t) => (t.id === tunnelEditId ? { ...t, mappaCollegataId } : t)),
+    })
+    setTunnelEditId(null)
+  }
+
+  const handleDeleteTunnel = (id: string) => {
+    if (!selectedMap) return
+    updateMappa(selectedMap.id, { tokens: selectedMap.tokens.filter((t) => t.id !== id) })
+    setTunnelEditId(null)
+  }
+
   const handleMapPointerUp = () => {
+    panStart.current = null
+    setIsPanning(false)
     commitFog()
     fadeOutOverlay()
   }
 
   const handleMapPointerLeave = () => {
+    panStart.current = null
+    setIsPanning(false)
     commitFog()
     fadeOutOverlay()
     if (activeTool === 'laser') {
@@ -1110,7 +1242,8 @@ export default function MapModePage() {
                 pngs={pngs}
                 mostri={mostri}
                 incontri={incontri}
-                resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
+                gruppiIncontri={gruppiIncontri}
+                resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe })}
                 onClose={() => setIsCombatSidebarOpen(false)}
                 onAddPartecipante={handleAddPartecipante}
                 onAddIncontro={handleAddIncontro}
@@ -1124,14 +1257,24 @@ export default function MapModePage() {
               />
             )}
             <div className="relative flex-1 overflow-hidden">
-              <div ref={scrollRef} className="absolute inset-0 overflow-auto bg-black/40 p-4">
+              <div
+                ref={(el) => {
+                  scrollRef(el)
+                  scrollElRef.current = el
+                }}
+                className="absolute inset-0 overflow-auto bg-black/40 p-4"
+              >
                 {naturalSize ? (
                   <div style={{ width: naturalSize.width * zoom, height: naturalSize.height * zoom }}>
                     <div
                       ref={mapInnerRef}
                       className={[
                         'relative origin-top-left',
-                        activeTool !== 'nessuno' ? 'cursor-crosshair' : '',
+                        activeTool !== 'nessuno'
+                          ? 'cursor-crosshair'
+                          : isPanning
+                            ? 'cursor-grabbing'
+                            : 'cursor-grab',
                       ].join(' ')}
                       style={{
                         width: naturalSize.width,
@@ -1167,24 +1310,44 @@ export default function MapModePage() {
                         mode="presentatore"
                         coperturaTotale={selectedMap.fogCoperta}
                       />
-                      {selectedMap.tokens.map((t) => (
-                        <MapTokenView
-                          key={t.id}
-                          token={t}
-                          cell={cell}
-                          offsetX={gridOffsetX}
-                          offsetY={gridOffsetY}
-                          zoom={zoom}
-                          icona={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
-                          valoreLato={selectedMap.grid.valoreLato}
-                          unitaMisura={selectedMap.grid.unitaMisura}
-                          interactive
-                          onTokenMenu={(x, y) => setTokenMenu({ tokenId: t.id, x, y })}
-                          onRemove={handleRemoveToken}
-                          onResize={handleResizeToken}
-                          onMove={handleMoveToken}
-                        />
-                      ))}
+                      {selectedMap.tokens.map((t) => {
+                        const tunnelMappa = resolveTunnelMappa(t, mappe)
+                        const displayToken = tunnelMappa ? { ...t, nome: tunnelMappa.nome } : t
+                        return (
+                          <MapTokenView
+                            key={t.id}
+                            token={displayToken}
+                            cell={cell}
+                            offsetX={gridOffsetX}
+                            offsetY={gridOffsetY}
+                            zoom={zoom}
+                            icona={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe }).foto}
+                            iconaId={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe }).fotoId}
+                            valoreLato={selectedMap.grid.valoreLato}
+                            unitaMisura={selectedMap.grid.unitaMisura}
+                            interactive
+                            onTokenMenu={(x, y) => {
+                              // Un tunnel non apre il menu del token: un click
+                              // passa direttamente alla mappa collegata, o
+                              // apre la scelta della mappa se non è ancora
+                              // stata impostata (invece di non fare nulla).
+                              if (t.tipo === 'tunnel') {
+                                if (t.mappaCollegataId) {
+                                  setSelectedMapId(t.mappaCollegataId)
+                                } else {
+                                  setTunnelEditId(t.id)
+                                }
+                                return
+                              }
+                              setTokenMenu({ tokenId: t.id, x, y })
+                            }}
+                            onRemove={handleRemoveToken}
+                            onResize={handleResizeToken}
+                            onMove={handleMoveToken}
+                            onEditLink={t.tipo === 'tunnel' ? () => setTunnelEditId(t.id) : undefined}
+                          />
+                        )
+                      })}
                       {drawingOverlay && (
                         <ShapeOverlay
                           shape={drawingOverlay.shape}
@@ -1202,6 +1365,15 @@ export default function MapModePage() {
                       {pings.map((ping) => (
                         <RadarPing key={ping.id} x={ping.x} y={ping.y} />
                       ))}
+                      {(selectedMap.note ?? []).map((nota) => (
+                        <NotaMarker
+                          key={nota.id}
+                          nota={nota}
+                          cell={cell}
+                          onOpen={() => openNota(nota)}
+                          onResize={(dimensione) => handleResizeNota(nota.id, dimensione)}
+                        />
+                      ))}
                     </div>
                   </div>
                 ) : (
@@ -1214,7 +1386,7 @@ export default function MapModePage() {
                   ordine={selectedMap.combattimento.ordine}
                   turnoIndex={selectedMap.combattimento.turnoIndex}
                   tokens={selectedMap.tokens}
-                  resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
+                  resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe })}
                 />
               )}
 
@@ -1233,6 +1405,8 @@ export default function MapModePage() {
                 onSelectOverlay={handleSelectOverlayShape}
                 onToggleOverlayOff={() => handleToggleTool('overlay')}
                 onToggleLaser={() => handleToggleTool('laser')}
+                onToggleNota={() => handleToggleTool('nota')}
+                onToggleTunnel={() => handleToggleTool('tunnel')}
                 isRightPanelOpen={isSidebarOpen}
                 onToggleRightPanel={() => setIsSidebarOpen((v) => !v)}
               />
@@ -1259,9 +1433,9 @@ export default function MapModePage() {
                   <span className="text-xs text-amber-100/50">Dimensione cella</span>
                   <input
                     type="number"
-                    min={16}
-                    max={256}
-                    value={selectedMap.grid.dimensione}
+                    min={8}
+                    max={2000}
+                    value={Math.round(selectedMap.grid.dimensione)}
                     onChange={(e) =>
                       updateMappa(selectedMap.id, {
                         grid: {
@@ -1276,6 +1450,51 @@ export default function MapModePage() {
                 </div>
                 <p className="mt-2 text-xs text-amber-100/30">
                   I token si spostano a passi discreti di questa dimensione.
+                </p>
+
+                {naturalSize && (
+                  <div className="mt-3 flex items-center gap-2 border-t border-amber-900/20 pt-3">
+                    <label className="flex items-center gap-1.5 text-xs text-amber-100/50">
+                      Colonne
+                      <input
+                        type="number"
+                        min={1}
+                        value={Math.round((naturalSize.width / cell) * 10) / 10}
+                        onChange={(e) => {
+                          const colonne = Number(e.target.value)
+                          if (colonne > 0) {
+                            updateMappa(selectedMap.id, {
+                              grid: { ...selectedMap.grid, dimensione: naturalSize.width / colonne },
+                            })
+                          }
+                        }}
+                        className="w-16 rounded-lg border border-amber-900/40 bg-[#14110f] px-2 py-1 text-sm text-amber-100 outline-none focus:border-amber-600"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 text-xs text-amber-100/50">
+                      Righe
+                      <input
+                        type="number"
+                        min={1}
+                        value={Math.round((naturalSize.height / cell) * 10) / 10}
+                        onChange={(e) => {
+                          const righe = Number(e.target.value)
+                          if (righe > 0) {
+                            updateMappa(selectedMap.id, {
+                              grid: { ...selectedMap.grid, dimensione: naturalSize.height / righe },
+                            })
+                          }
+                        }}
+                        className="w-16 rounded-lg border border-amber-900/40 bg-[#14110f] px-2 py-1 text-sm text-amber-100 outline-none focus:border-amber-600"
+                      />
+                    </label>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-amber-100/30">
+                  In alternativa, specifica in quante colonne o righe dividere la griglia: la dimensione
+                  della cella (sopra) viene calcolata di conseguenza. Le celle restano quadrate, quindi se
+                  le proporzioni dell'immagine non corrispondono esattamente l'altro valore potrebbe non
+                  risultare un numero intero.
                 </p>
 
                 <div className="mt-3 flex items-center gap-2 border-t border-amber-900/20 pt-3">
@@ -1625,7 +1844,8 @@ export default function MapModePage() {
           x={tokenMenu.x}
           y={tokenMenu.y}
           nome={tokenMenuToken.nome}
-          icona={resolveTokenIcona(tokenMenuToken, { pgs, pngs, mostri, oggettiMappa })}
+          icona={resolveTokenIcona(tokenMenuToken, { pgs, pngs, mostri, oggettiMappa, mappe }).foto}
+          iconaId={resolveTokenIcona(tokenMenuToken, { pgs, pngs, mostri, oggettiMappa, mappe }).fotoId}
           canOpenSheet={
             (tokenMenuToken.tipo === 'pg' ||
               tokenMenuToken.tipo === 'png' ||
@@ -1633,7 +1853,12 @@ export default function MapModePage() {
             !!tokenMenuToken.refId
           }
           onOpenSheet={() => {
-            if (tokenMenuToken.tipo !== 'oggetto' && tokenMenuToken.refId) {
+            if (
+              (tokenMenuToken.tipo === 'pg' ||
+                tokenMenuToken.tipo === 'png' ||
+                tokenMenuToken.tipo === 'mostro') &&
+              tokenMenuToken.refId
+            ) {
               onOpenSheet(tokenMenuToken.tipo, tokenMenuToken.refId)
             }
             setTokenMenu(null)
@@ -1652,6 +1877,90 @@ export default function MapModePage() {
         />
       )}
 
+      {editingNotaId && selectedMap && (() => {
+        const nota = selectedMap.note?.find((n) => n.id === editingNotaId)
+        if (!nota) return null
+        return (
+          <Modal title={`Nota ${nota.numero}`} onClose={() => setEditingNotaId(null)}>
+            <div className="space-y-3">
+              <p className="text-xs text-amber-100/40">
+                Visibile solo a te: non viene mai mostrata sullo schermo spettatore.
+              </p>
+              <div className="flex gap-3">
+                <label className="flex w-24 flex-col gap-1 text-xs text-amber-100/70">
+                  Numero
+                  <input
+                    type="text"
+                    value={notaForm.numero}
+                    onChange={(e) => setNotaForm((s) => ({ ...s, numero: e.target.value }))}
+                    placeholder="es. 2b"
+                    className="rounded-lg border border-amber-900/40 bg-[#14110f] p-2 text-sm text-amber-100 placeholder:text-amber-100/30 focus:border-amber-600 focus:outline-none"
+                  />
+                </label>
+                <label className="flex flex-1 flex-col gap-1 text-xs text-amber-100/70">
+                  Titolo (visibile solo aprendo la nota)
+                  <input
+                    type="text"
+                    value={notaForm.titolo}
+                    onChange={(e) => setNotaForm((s) => ({ ...s, titolo: e.target.value }))}
+                    placeholder="es. Sala del trono"
+                    className="rounded-lg border border-amber-900/40 bg-[#14110f] p-2 text-sm text-amber-100 placeholder:text-amber-100/30 focus:border-amber-600 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <textarea
+                autoFocus
+                value={notaForm.testo}
+                onChange={(e) => setNotaForm((s) => ({ ...s, testo: e.target.value }))}
+                rows={8}
+                placeholder="Descrizione della stanza o del punto..."
+                className="w-full rounded-lg border border-amber-900/40 bg-[#14110f] p-3 text-sm text-amber-100 placeholder:text-amber-100/30 focus:border-amber-600 focus:outline-none"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDeleteNota(nota.id)}
+                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-red-300/80 hover:bg-red-900/30 hover:text-red-200"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Elimina nota
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingNotaId(null)}
+                    className="rounded-lg border border-amber-900/40 px-3 py-1.5 text-xs text-amber-100/70 hover:bg-amber-900/20"
+                  >
+                    Annulla
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveNota}
+                    className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-medium text-[#1b1712] hover:bg-amber-500"
+                  >
+                    Salva
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        )
+      })()}
+
+      {tunnelEditId && selectedMap && (() => {
+        const token = selectedMap.tokens.find((t) => t.id === tunnelEditId)
+        if (!token) return null
+        return (
+          <TunnelModal
+            mappe={mappe}
+            mappaAttualeId={selectedMap.id}
+            collegataId={token.mappaCollegataId}
+            onSave={handleSaveTunnel}
+            onDelete={() => handleDeleteTunnel(token.id)}
+            onClose={() => setTunnelEditId(null)}
+          />
+        )
+      })()}
     </div>
   )
 }

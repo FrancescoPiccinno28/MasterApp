@@ -22,3 +22,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Dati di campagna: restano solo in locale, mai nel repository
+# (nel browser sono in localStorage/IndexedDB; qui si ignorano eventuali export/backup)
+db-export/
+backup/
+backups/
+*.backup.json
+*-backup.json

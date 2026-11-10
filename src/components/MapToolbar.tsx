@@ -2,9 +2,11 @@ import { useState } from 'react'
 import {
   Circle,
   CloudFog,
+  DoorOpen,
   Eraser,
   Eye,
   EyeOff,
+  MapPin,
   MousePointerClick,
   Paintbrush,
   PanelRightClose,
@@ -15,7 +17,7 @@ import {
 } from 'lucide-react'
 import type { OverlayShape } from '../store/overlayChannel'
 
-export type MapTool = 'nessuno' | 'fog' | 'overlay' | 'laser'
+export type MapTool = 'nessuno' | 'fog' | 'overlay' | 'laser' | 'nota' | 'tunnel'
 export type FogBrushMode = 'aggiungi' | 'rimuovi'
 
 interface MapToolbarProps {
@@ -33,6 +35,8 @@ interface MapToolbarProps {
   onSelectOverlay: (shape: OverlayShape) => void
   onToggleOverlayOff: () => void
   onToggleLaser: () => void
+  onToggleNota: () => void
+  onToggleTunnel: () => void
   isRightPanelOpen: boolean
   onToggleRightPanel: () => void
 }
@@ -59,6 +63,8 @@ export default function MapToolbar({
   onSelectOverlay,
   onToggleOverlayOff,
   onToggleLaser,
+  onToggleNota,
+  onToggleTunnel,
   isRightPanelOpen,
   onToggleRightPanel,
 }: MapToolbarProps) {
@@ -222,6 +228,22 @@ export default function MapToolbar({
           className={[baseBtn, activeTool === 'laser' ? activeBtn : ''].join(' ')}
         >
           <MousePointerClick className="h-5 w-5" />
+        </button>
+
+        <button
+          onClick={onToggleNota}
+          title="Note sulla mappa: segnalini numerati visibili solo a te, mai sullo schermo spettatore"
+          className={[baseBtn, activeTool === 'nota' ? activeBtn : ''].join(' ')}
+        >
+          <MapPin className="h-5 w-5" />
+        </button>
+
+        <button
+          onClick={onToggleTunnel}
+          title="Tunnel: un token che porta a un'altra mappa con un click"
+          className={[baseBtn, activeTool === 'tunnel' ? activeBtn : ''].join(' ')}
+        >
+          <DoorOpen className="h-5 w-5" />
         </button>
       </div>
 

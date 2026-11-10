@@ -5,13 +5,20 @@ interface ModalProps {
   title: string
   onClose: () => void
   children: ReactNode
+  /** Se false, il click sullo sfondo non chiude la modale: resta
+   * chiudibile solo dalla X (o da un'azione esplicita nel contenuto, es.
+   * un pulsante "Salva"). Utile per contenuti lunghi da scrivere (es. una
+   * backstory) dove un click accidentale fuori non deve far perdere il
+   * testo. Default true: comportamento storico, invariato ovunque non
+   * venga passato esplicitamente. */
+  closeOnBackdropClick?: boolean
 }
 
-export default function Modal({ title, onClose, children }: ModalProps) {
+export default function Modal({ title, onClose, children, closeOnBackdropClick = true }: ModalProps) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
-      onClick={onClose}
+      onClick={closeOnBackdropClick ? onClose : undefined}
     >
       <div
         className="w-full max-w-lg rounded-xl border border-amber-900/40 bg-[#1f1a14] p-6 shadow-2xl"

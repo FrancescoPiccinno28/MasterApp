@@ -1,19 +1,23 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Link2, Loader2 } from 'lucide-react'
 import Modal from '../components/Modal'
 import Avatar from '../components/Avatar'
+import PresentableAvatar from '../components/PresentableAvatar'
 import CharacterCard from '../components/CharacterCard'
 import { useCollection } from '../store/useCollection'
 import { STORAGE_KEYS } from '../store/keys'
-import { fileToDataUrl } from '../utils/file'
+import { fileToStoredFotoId } from '../utils/file'
+import { saveImage } from '../store/imageStore'
 import { STAT_FIELDS, EMPTY_STATS } from '../constants/stats'
 import { TAGLIA_OPTIONS } from '../constants/mapSizes'
+import { importaMostroDaUrl } from '../utils/importaMostro'
 import type { Mostro } from '../types'
 
 const EMPTY_FORM = {
   nome: '',
   foto: '',
+  fotoId: '',
   taglia: 'Media' as Mostro['taglia'],
   tipo: '',
   allineamento: '',
@@ -32,6 +36,7 @@ const EMPTY_FORM = {
   sfida: '',
   tratti: '',
   azioni: '',
+  reazioni: '',
   azioniLeggendarie: '',
   descrizione: '',
 }
@@ -63,6 +68,9 @@ export default function MostriPage() {
   const openNew = () => {
     setForm(EMPTY_FORM)
     setEditingId(null)
+    setImportUrl('')
+    setImportError(null)
+    setImportAvvisi([])
     setIsOpen(true)
   }
 
@@ -70,6 +78,7 @@ export default function MostriPage() {
     setForm({
       nome: item.nome,
       foto: item.foto ?? '',
+      fotoId: item.fotoId ?? '',
       taglia: item.taglia ?? 'Media',
       tipo: item.tipo ?? '',
       allineamento: item.allineamento ?? '',
@@ -88,10 +97,14 @@ export default function MostriPage() {
       sfida: item.sfida ?? '',
       tratti: item.tratti ?? '',
       azioni: item.azioni ?? '',
+      reazioni: item.reazioni ?? '',
       azioniLeggendarie: item.azioniLeggendarie ?? '',
       descrizione: item.descrizione ?? '',
     })
     setEditingId(item.id)
+    setImportUrl('')
+    setImportError(null)
+    setImportAvvisi([])
     setIsOpen(true)
   }
 
@@ -104,8 +117,62 @@ export default function MostriPage() {
 
   const handlePhoto = async (file: File | undefined) => {
     if (!file) return
-    const dataUrl = await fileToDataUrl(file)
-    setForm((s) => ({ ...s, foto: dataUrl }))
+    const fotoId = await fileToStoredFotoId(file)
+    setForm((s) => ({ ...s, foto: '', fotoId }))
+  }
+
+  const [importUrl, setImportUrl] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
+  const [importAvvisi, setImportAvvisi] = useState<string[]>([])
+
+  const handleImport = async () => {
+    if (!importUrl.trim()) return
+    setImporting(true)
+    setImportError(null)
+    setImportAvvisi([])
+    try {
+      const dati = await importaMostroDaUrl(importUrl.trim())
+      let fotoImportata: string | undefined
+      let fotoIdImportato: string | undefined
+      if (dati.foto?.startsWith('data:')) {
+        fotoIdImportato = crypto.randomUUID()
+        await saveImage(fotoIdImportato, dati.foto)
+      } else if (dati.foto) {
+        fotoImportata = dati.foto
+      }
+      setForm((s) => ({
+        ...s,
+        nome: dati.nome || s.nome,
+        foto: fotoImportata ?? (fotoIdImportato ? '' : s.foto),
+        fotoId: fotoIdImportato ?? (fotoImportata ? '' : s.fotoId),
+        taglia: (dati.taglia as Mostro['taglia']) || s.taglia,
+        tipo: dati.tipo || s.tipo,
+        allineamento: dati.allineamento || s.allineamento,
+        ca: dati.ca || s.ca,
+        hp: dati.hp || s.hp,
+        velocita: dati.velocita || s.velocita,
+        sfida: dati.sfida || s.sfida,
+        statistiche: { ...s.statistiche, ...dati.statistiche },
+        tiriSalvezza: dati.tiriSalvezza || s.tiriSalvezza,
+        abilita: dati.abilita || s.abilita,
+        vulnerabilita: dati.vulnerabilita || s.vulnerabilita,
+        resistenze: dati.resistenze || s.resistenze,
+        immunitaDanno: dati.immunitaDanno || s.immunitaDanno,
+        immunitaCondizione: dati.immunitaCondizione || s.immunitaCondizione,
+        sensi: dati.sensi || s.sensi,
+        linguaggi: dati.linguaggi || s.linguaggi,
+        tratti: dati.tratti || s.tratti,
+        azioni: dati.azioni || s.azioni,
+        reazioni: dati.reazioni || s.reazioni,
+        azioniLeggendarie: dati.azioniLeggendarie || s.azioniLeggendarie,
+      }))
+      setImportAvvisi(dati.avvisi)
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Importazione non riuscita.')
+    } finally {
+      setImporting(false)
+    }
   }
 
   const handleSubmit = (e: FormEvent) => {
@@ -145,6 +212,7 @@ export default function MostriPage() {
               key={item.id}
               nome={item.nome}
               foto={item.foto}
+              fotoId={item.fotoId}
               badge={item.taglia}
               onClick={() => setDetailId(item.id)}
               onEdit={() => openEdit(item)}
@@ -158,7 +226,7 @@ export default function MostriPage() {
         <Modal title={editingId ? `Modifica: ${form.nome || 'mostro'}` : 'Nuovo mostro'} onClose={close}>
           <form onSubmit={handleSubmit} className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
             <div className="flex items-center gap-4">
-              <Avatar src={form.foto} size={80} />
+              <Avatar src={form.foto} fotoId={form.fotoId} size={80} />
               <label className="cursor-pointer rounded-lg border border-amber-900/40 px-3 py-1.5 text-xs text-amber-100/70 hover:bg-amber-900/20">
                 Carica foto
                 <input
@@ -168,14 +236,49 @@ export default function MostriPage() {
                   onChange={(e) => handlePhoto(e.target.files?.[0])}
                 />
               </label>
-              {form.foto && (
+              {(form.foto || form.fotoId) && (
                 <button
                   type="button"
-                  onClick={() => setForm((s) => ({ ...s, foto: '' }))}
+                  onClick={() => setForm((s) => ({ ...s, foto: '', fotoId: '' }))}
                   className="text-xs text-amber-100/40 hover:text-red-300"
                 >
                   Rimuovi
                 </button>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-amber-900/40 bg-amber-900/5 p-3">
+              <label className="block text-xs font-medium uppercase tracking-wide text-amber-100/50">
+                Importa da link (es. dungeonedraghi.it)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={importUrl}
+                  onChange={(e) => setImportUrl(e.target.value)}
+                  className="flex-1 rounded-lg border border-amber-900/40 bg-[#14110f] px-3 py-2 text-sm text-amber-100 outline-none focus:border-amber-600"
+                />
+                <button
+                  type="button"
+                  onClick={handleImport}
+                  disabled={importing || !importUrl.trim()}
+                  className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-[#1b1712] hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
+                  Importa
+                </button>
+              </div>
+              <p className="text-xs text-amber-100/40">
+                Legge in sola lettura la pagina indicata e precompila i campi sotto: controllali prima di salvare.
+              </p>
+              {importError && <p className="text-xs text-red-300">{importError}</p>}
+              {importAvvisi.length > 0 && (
+                <ul className="list-inside list-disc space-y-0.5 text-xs text-amber-300/80">
+                  {importAvvisi.map((avviso, i) => (
+                    <li key={i}>{avviso}</li>
+                  ))}
+                </ul>
               )}
             </div>
 
@@ -276,6 +379,11 @@ export default function MostriPage() {
             <TextArea label="Tratti" value={form.tratti} onChange={(v) => setForm((s) => ({ ...s, tratti: v }))} />
             <TextArea label="Azioni" value={form.azioni} onChange={(v) => setForm((s) => ({ ...s, azioni: v }))} />
             <TextArea
+              label="Reazioni"
+              value={form.reazioni}
+              onChange={(v) => setForm((s) => ({ ...s, reazioni: v }))}
+            />
+            <TextArea
               label="Azioni leggendarie"
               value={form.azioniLeggendarie}
               onChange={(v) => setForm((s) => ({ ...s, azioniLeggendarie: v }))}
@@ -309,7 +417,7 @@ export default function MostriPage() {
         <Modal title={detailItem.nome} onClose={() => setDetailId(null)}>
           <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
             <div className="flex items-center gap-4">
-              <Avatar src={detailItem.foto} size={88} />
+              <PresentableAvatar src={detailItem.foto} fotoId={detailItem.fotoId} nome={detailItem.nome} size={88} />
               <div>
                 <p className="font-medium text-amber-100">{detailItem.nome}</p>
                 <p className="text-sm text-amber-100/50">
@@ -347,6 +455,7 @@ export default function MostriPage() {
 
             {detailItem.tratti && <DetailBlock label="Tratti" value={detailItem.tratti} />}
             {detailItem.azioni && <DetailBlock label="Azioni" value={detailItem.azioni} />}
+            {detailItem.reazioni && <DetailBlock label="Reazioni" value={detailItem.reazioni} />}
             {detailItem.azioniLeggendarie && (
               <DetailBlock label="Azioni leggendarie" value={detailItem.azioniLeggendarie} />
             )}

@@ -1,3 +1,4 @@
+import { useStoredImage } from '../hooks/useStoredImage'
 import type { MapToken } from '../types'
 
 interface TurnOrderStripProps {
@@ -6,7 +7,7 @@ interface TurnOrderStripProps {
   /** Indice, dentro `ordine`, di chi deve giocare il turno corrente. */
   turnoIndex: number
   tokens: MapToken[]
-  resolveIcona: (token: MapToken) => string | undefined
+  resolveIcona: (token: MapToken) => { foto?: string; fotoId?: string }
   /** Filtra quali token mostrare (es. sullo spettatore si nascondono i token
    * marcati come nascosti dal presentatore). Se omesso li mostra tutti. */
   filterToken?: (token: MapToken) => boolean
@@ -49,17 +50,29 @@ export default function TurnOrderStrip({
                   : 'h-9 w-9 border-amber-900/50 opacity-70',
               ].join(' ')}
             >
-              {icona ? (
-                <img src={icona} alt={t.nome} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-[9px] font-medium text-amber-100/60">
-                  {t.nome.slice(0, 2).toUpperCase()}
-                </div>
-              )}
+              <TurnPortrait foto={icona.foto} fotoId={icona.fotoId} nome={t.nome} />
             </div>
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Ritratto di un singolo partecipante nella striscia dei turni: componente
+ * dedicato (non inline nel .map()) perché deve chiamare useStoredImage, un
+ * hook, una volta per ogni partecipante.
+ */
+function TurnPortrait({ foto, fotoId, nome }: { foto?: string; fotoId?: string; nome: string }) {
+  const stored = useStoredImage(fotoId)
+  const resolved = fotoId ? stored : foto
+  if (resolved) {
+    return <img src={resolved} alt={nome} className="h-full w-full object-cover" />
+  }
+  return (
+    <div className="flex h-full w-full items-center justify-center text-[9px] font-medium text-amber-100/60">
+      {nome.slice(0, 2).toUpperCase()}
     </div>
   )
 }

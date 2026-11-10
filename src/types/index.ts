@@ -42,6 +42,11 @@ export interface Pg extends BaseEntity {
   livello?: string
   background?: string
   foto?: string
+  /** Riferimento a un'immagine salvata in IndexedDB (vedi store/imageStore.ts),
+   * usato per le foto caricate di recente invece di incorporarle qui: la
+   * foto inline sopra resta solo per retrocompatibilità con le schede
+   * salvate prima della migrazione. */
+  fotoId?: string
   fazioneId?: string
   hp?: string
   ca?: string
@@ -50,6 +55,14 @@ export interface Pg extends BaseEntity {
   statistiche: Statistiche
   inventario: string[]
   note?: string
+  /** Storia del personaggio: può essere lunga, si scrive in una scheda
+   * dedicata (vedi BackstoryModal) invece che in un campo del modulo
+   * principale. */
+  backstory?: string
+  /** Id di altri Pg/Png collegati a questo (scelti dalla scheda backstory).
+   * Gli id possono riferirsi sia a un Pg che a un Png: vanno risolti
+   * cercando in entrambe le collezioni. */
+  collegamenti?: string[]
 }
 
 export interface DatiCombattimento {
@@ -71,9 +84,15 @@ export interface Png extends BaseEntity {
   atteggiamento: Atteggiamento
   descrizione: string
   foto?: string
+  /** Vedi Pg.fotoId. */
+  fotoId?: string
   fazioneId?: string
   questId?: string
   combattimento?: DatiCombattimento
+  /** Vedi Pg.backstory. */
+  backstory?: string
+  /** Vedi Pg.collegamenti. */
+  collegamenti?: string[]
 }
 
 export interface Fazione extends BaseEntity {
@@ -136,9 +155,11 @@ export interface LoadingCard extends BaseEntity {
 export interface ImmagineCard extends BaseEntity {
   nome: string
   foto: string
+  /** Vedi Pg.fotoId. */
+  fotoId?: string
 }
 
-export type MapTokenTipo = 'pg' | 'png' | 'mostro' | 'oggetto'
+export type MapTokenTipo = 'pg' | 'png' | 'mostro' | 'oggetto' | 'tunnel'
 
 // Condizioni standard di D&D 5e applicabili a un token sulla mappa.
 export type CondizioneId =
@@ -178,6 +199,13 @@ export interface MapToken {
   nascosto?: boolean
   // Condizioni di D&D attualmente attive sul token (avvelenato, prono, ecc.).
   condizioni?: TokenCondizione[]
+  // Solo per tipo 'tunnel': id della mappa a cui questo token porta. Il
+  // token prende come icona la miniatura di quella mappa e come nome il
+  // suo nome (risolti dinamicamente, non copiati qui, così restano
+  // aggiornati anche se la mappa collegata viene rinominata). Un click sul
+  // token (fuori da strumenti di disegno) passa direttamente a quella
+  // mappa invece di aprire il menu del token.
+  mappaCollegataId?: string
 }
 
 export type UnitaMisuraMappa = 'm' | 'ft'
@@ -230,6 +258,31 @@ export interface FogStroke {
   modo: 'aggiungi' | 'rimuovi'
 }
 
+// Segnalino numerato con una descrizione testuale, posizionato liberamente
+// (non vincolato alla griglia) su un punto della mappa: pensato per
+// annotare al volo la descrizione di una stanza mentre si gioca e
+// richiamarla con un click, senza doverla ricordare o riscrivere. Visibile
+// solo al DM: SpectatorView non legge mai `Mappa.note`, quindi questi
+// segnalini non arrivano mai sullo schermo spettatore.
+export interface NotaMappa {
+  id: string
+  // Etichetta mostrata sul segnalino: di norma un numero progressivo
+  // assegnato automaticamente, ma liberamente modificabile (es. "2b", "2c"
+  // per annotare varianti/sotto-punti dello stesso numero).
+  numero: string
+  // Titolo opzionale, visibile solo aprendo la nota (sul segnalino si vede
+  // sempre e solo `numero`).
+  titolo?: string
+  // Posizione in coordinate "naturali" della mappa (come FogStroke.points),
+  // non vincolata alle caselle della griglia.
+  x: number
+  y: number
+  // Numero di celle occupate per lato, come MapToken.dimensione (1 = taglia
+  // Media, di default, ridimensionabile con gli stessi passi dei token).
+  dimensione?: number
+  testo: string
+}
+
 export interface Mappa extends BaseEntity {
   nome: string
   /** @deprecated dati raw di mappe salvate prima della migrazione a
@@ -252,6 +305,8 @@ export interface Mappa extends BaseEntity {
   // tutto": entrambi azzerano anche `fog`, così le pennellate successive
   // ripartono da una base pulita (tutta coperta o tutta scoperta).
   fogCoperta?: boolean
+  // Segnalini numerati ad uso esclusivo del DM (vedi NotaMappa).
+  note?: NotaMappa[]
 }
 
 export interface GruppoMappe extends BaseEntity {
@@ -269,6 +324,8 @@ export type TagliaCreatura = 'Minuscola' | 'Piccola' | 'Media' | 'Grande' | 'Eno
 export interface Mostro extends BaseEntity {
   nome: string
   foto?: string
+  /** Vedi Pg.fotoId. */
+  fotoId?: string
   taglia?: TagliaCreatura
   tipo?: string
   allineamento?: string
@@ -287,6 +344,9 @@ export interface Mostro extends BaseEntity {
   sfida?: string
   tratti?: string
   azioni?: string
+  // Es. "Parata": reazioni che il mostro può usare in risposta a un evento
+  // (un attacco, un incantesimo...), distinte dalle azioni normali.
+  reazioni?: string
   azioniLeggendarie?: string
   descrizione?: string
 }
@@ -304,6 +364,17 @@ export interface IncontroMostro {
 export interface Incontro extends BaseEntity {
   nome: string
   mostri: IncontroMostro[]
+  // Cartella (vedi GruppoIncontri) in cui è organizzato questo incontro;
+  // nessuna = alla radice.
+  gruppoId?: string
+}
+
+// Cartella per organizzare gli incontri che sono vicini a livello tematico o
+// narrativo (es. "Accampamento goblin", "Atto 2"): stesso meccanismo delle
+// cartelle di mappe (GruppoMappe), nidificabili tramite parentId.
+export interface GruppoIncontri extends BaseEntity {
+  nome: string
+  parentId?: string
 }
 
 // Una scena pre-scritta (sezione generale "Scene"): un nome e una

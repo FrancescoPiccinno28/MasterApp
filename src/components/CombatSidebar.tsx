@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Minus, Plus, ScrollText, Skull, SkipForward, Swords, Trash2, X, XCircle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Folder, Minus, Plus, ScrollText, Skull, SkipForward, Swords, Trash2, X, XCircle } from 'lucide-react'
 import Avatar from './Avatar'
 import { PgCombatStats, PngCombatStats, MostroCombatStats } from './QuickViews'
-import type { Combattimento, Incontro, Mappa, MapToken, Mostro, Pg, Png } from '../types'
+import type { Combattimento, GruppoIncontri, Incontro, Mappa, MapToken, Mostro, Pg, Png } from '../types'
 
 interface CombatSidebarProps {
   mappa: Mappa
@@ -10,7 +10,8 @@ interface CombatSidebarProps {
   pngs: Png[]
   mostri: Mostro[]
   incontri: Incontro[]
-  resolveIcona: (token: MapToken) => string | undefined
+  gruppiIncontri: GruppoIncontri[]
+  resolveIcona: (token: MapToken) => { foto?: string; fotoId?: string }
   onClose: () => void
   onAddPartecipante: (tokenId: string) => void
   onAddIncontro: (incontroId: string) => void
@@ -54,6 +55,7 @@ export default function CombatSidebar({
   pngs,
   mostri,
   incontri,
+  gruppiIncontri,
   resolveIcona,
   onClose,
   onAddPartecipante,
@@ -67,6 +69,7 @@ export default function CombatSidebar({
   onEndCombat,
 }: CombatSidebarProps) {
   const [schedaApertaId, setSchedaApertaId] = useState<string | null>(null)
+  const [incontriGroupId, setIncontriGroupId] = useState<string | null>(null)
 
   const combattimento: Combattimento = mappa.combattimento ?? {
     attivo: false,
@@ -83,9 +86,16 @@ export default function CombatSidebar({
 
   const idCorrente = combattimento.attivo ? combattimento.ordine[combattimento.turnoIndex] : undefined
 
+  // Un tunnel non è una creatura/oggetto da tracciare in combattimento:
+  // serve solo a passare a un'altra mappa, quindi non va proposto qui.
   const tokenNonAggiunti = mappa.tokens.filter(
-    (t) => !combattimento.partecipanti.some((p) => p.tokenId === t.id),
+    (t) => t.tipo !== 'tunnel' && !combattimento.partecipanti.some((p) => p.tokenId === t.id),
   )
+
+  // Esplorazione a cartelle degli incontri: incontriGroupId null = radice.
+  const incontriSubGroups = gruppiIncontri.filter((g) => (g.parentId ?? null) === incontriGroupId)
+  const incontriQui = incontri.filter((i) => (i.gruppoId ?? null) === incontriGroupId)
+  const currentIncontriGroup = gruppiIncontri.find((g) => g.id === incontriGroupId)
 
   return (
     <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-amber-900/30 bg-[#1b1712]">
@@ -145,7 +155,7 @@ export default function CombatSidebar({
               ].join(' ')}
             >
               <div className="flex items-center gap-2">
-                <Avatar src={icona} size={36} />
+                <Avatar src={icona.foto} fotoId={icona.fotoId} size={36} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-amber-100">{token.nome}</p>
                   {combattimento.attivo ? (
@@ -226,10 +236,30 @@ export default function CombatSidebar({
 
       {!combattimento.attivo && (
         <div className="border-t border-amber-900/30 p-3">
-          {incontri.length > 0 && (
+          {(gruppiIncontri.length > 0 || incontri.length > 0) && (
             <div className="mb-3 max-h-40 space-y-1 overflow-y-auto">
               <p className="mb-1 text-[11px] uppercase tracking-wide text-amber-100/40">Aggiungi incontro</p>
-              {incontri.map((inc) => (
+              {incontriGroupId !== null && (
+                <button
+                  onClick={() => setIncontriGroupId(currentIncontriGroup?.parentId ?? null)}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-amber-100/50 hover:bg-amber-900/20"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{currentIncontriGroup?.nome ?? 'Root'}</span>
+                </button>
+              )}
+              {incontriSubGroups.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setIncontriGroupId(g.id)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-amber-100/70 hover:bg-amber-900/20"
+                >
+                  <Folder className="h-4 w-4 shrink-0 text-amber-600/70" />
+                  <span className="truncate">{g.nome}</span>
+                  <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0" />
+                </button>
+              ))}
+              {incontriQui.map((inc) => (
                 <button
                   key={inc.id}
                   onClick={() => onAddIncontro(inc.id)}
@@ -252,7 +282,7 @@ export default function CombatSidebar({
                   onClick={() => onAddPartecipante(t.id)}
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-amber-100/70 hover:bg-amber-900/20"
                 >
-                  <Avatar src={resolveIcona(t)} size={24} />
+                  <Avatar src={resolveIcona(t).foto} fotoId={resolveIcona(t).fotoId} size={24} />
                   <span className="truncate">{t.nome}</span>
                   <Plus className="ml-auto h-3.5 w-3.5 shrink-0" />
                 </button>

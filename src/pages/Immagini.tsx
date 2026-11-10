@@ -7,12 +7,13 @@ import CharacterCard from '../components/CharacterCard'
 import PresentableAvatar from '../components/PresentableAvatar'
 import { useCollection } from '../store/useCollection'
 import { STORAGE_KEYS } from '../store/keys'
-import { fileToDataUrl } from '../utils/file'
+import { fileToStoredFotoId } from '../utils/file'
 import type { ImmagineCard } from '../types'
 
 const EMPTY_FORM = {
   nome: '',
   foto: '',
+  fotoId: '',
 }
 
 type ImmagineFormState = typeof EMPTY_FORM
@@ -46,7 +47,7 @@ export default function ImmaginiPage() {
   }
 
   const openEdit = (item: ImmagineCard) => {
-    setForm({ nome: item.nome, foto: item.foto ?? '' })
+    setForm({ nome: item.nome, foto: item.foto ?? '', fotoId: item.fotoId ?? '' })
     setEditingId(item.id)
     setIsOpen(true)
   }
@@ -60,8 +61,8 @@ export default function ImmaginiPage() {
 
   const handlePhoto = async (file: File | undefined) => {
     if (!file) return
-    const dataUrl = await fileToDataUrl(file)
-    setForm((s) => ({ ...s, foto: dataUrl }))
+    const fotoId = await fileToStoredFotoId(file)
+    setForm((s) => ({ ...s, foto: '', fotoId }))
   }
 
   const handleSubmit = (e: FormEvent) => {
@@ -120,6 +121,7 @@ export default function ImmaginiPage() {
               key={item.id}
               nome={item.nome}
               foto={item.foto}
+              fotoId={item.fotoId}
               onClick={() => setDetailId(item.id)}
               onEdit={() => openEdit(item)}
               onDelete={() => handleDelete(item.id)}
@@ -135,7 +137,7 @@ export default function ImmaginiPage() {
         >
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="flex items-center gap-4">
-              <Avatar src={form.foto} size={80} />
+              <Avatar src={form.foto} fotoId={form.fotoId} size={80} />
               <label className="cursor-pointer rounded-lg border border-amber-900/40 px-3 py-1.5 text-xs text-amber-100/70 hover:bg-amber-900/20">
                 Carica immagine
                 <input
@@ -145,10 +147,10 @@ export default function ImmaginiPage() {
                   onChange={(e) => handlePhoto(e.target.files?.[0])}
                 />
               </label>
-              {form.foto && (
+              {(form.foto || form.fotoId) && (
                 <button
                   type="button"
-                  onClick={() => setForm((s) => ({ ...s, foto: '' }))}
+                  onClick={() => setForm((s) => ({ ...s, foto: '', fotoId: '' }))}
                   className="text-xs text-amber-100/40 hover:text-red-300"
                 >
                   Rimuovi
@@ -191,7 +193,7 @@ export default function ImmaginiPage() {
       {detailItem && (
         <Modal title={detailItem.nome} onClose={() => setDetailId(null)}>
           <div className="flex flex-col items-center gap-4 py-2">
-            <PresentableAvatar src={detailItem.foto} nome={detailItem.nome} size={220} />
+            <PresentableAvatar src={detailItem.foto} fotoId={detailItem.fotoId} nome={detailItem.nome} size={220} />
             <p className="font-medium text-amber-100">{detailItem.nome}</p>
             <p className="text-xs text-amber-100/40">
               Clicca l'immagine per ingrandirla e presentarla sullo schermo spettatore.

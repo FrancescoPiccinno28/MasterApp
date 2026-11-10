@@ -126,7 +126,7 @@ export default function SpectatorView() {
         }
         return next
       })
-    }, 4000)
+    }, 5000)
     return () => clearInterval(interval)
   }, [cards.length])
 
@@ -200,20 +200,23 @@ export default function SpectatorView() {
                     offsetY={gridOffsetY}
                   />
                 )}
-                {mappaPresentata.tokens.map((t) => (
-                  <MapTokenView
-                    key={t.id}
-                    token={t}
-                    cell={cell}
-                    offsetX={gridOffsetX}
-                    offsetY={gridOffsetY}
-                    zoom={zoom}
-                    icona={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
-                    valoreLato={mappaPresentata.grid.valoreLato}
-                    unitaMisura={mappaPresentata.grid.unitaMisura}
-                    onMove={handleMoveToken}
-                  />
-                ))}
+                {mappaPresentata.tokens
+                  .filter((t) => t.tipo !== 'tunnel')
+                  .map((t) => (
+                    <MapTokenView
+                      key={t.id}
+                      token={t}
+                      cell={cell}
+                      offsetX={gridOffsetX}
+                      offsetY={gridOffsetY}
+                      zoom={zoom}
+                      icona={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe }).foto}
+                      iconaId={resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe }).fotoId}
+                      valoreLato={mappaPresentata.grid.valoreLato}
+                      unitaMisura={mappaPresentata.grid.unitaMisura}
+                      onMove={handleMoveToken}
+                    />
+                  ))}
                 {/* La nebbia va sopra ai token: sullo spettatore deve
                     nasconderli del tutto quando sono sotto una zona oscurata. */}
                 <FogOverlay
@@ -247,7 +250,7 @@ export default function SpectatorView() {
                 ordine={mappaPresentata.combattimento.ordine}
                 turnoIndex={mappaPresentata.combattimento.turnoIndex}
                 tokens={mappaPresentata.tokens}
-                resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa })}
+                resolveIcona={(t) => resolveTokenIcona(t, { pgs, pngs, mostri, oggettiMappa, mappe })}
                 filterToken={(t) => !t.nascosto}
               />
             )}

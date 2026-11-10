@@ -1,8 +1,12 @@
 import { Pencil, Trash2, User } from 'lucide-react'
+import { useStoredImage } from '../hooks/useStoredImage'
 
 interface CharacterCardProps {
   nome: string
   foto?: string
+  /** Id di un'immagine salvata in IndexedDB (vedi store/imageStore.ts): se
+   * presente ha la precedenza su `foto`. */
+  fotoId?: string
   badge?: string
   subtitle?: string
   onClick?: () => void
@@ -13,12 +17,15 @@ interface CharacterCardProps {
 export default function CharacterCard({
   nome,
   foto,
+  fotoId,
   badge,
   subtitle,
   onClick,
   onEdit,
   onDelete,
 }: CharacterCardProps) {
+  const stored = useStoredImage(fotoId)
+  const resolved = fotoId ? stored : foto
   return (
     <div
       onClick={onClick}
@@ -61,8 +68,8 @@ export default function CharacterCard({
       )}
 
       <div className="aspect-square w-full overflow-hidden rounded-lg border border-amber-900/30 bg-amber-900/10">
-        {foto ? (
-          <img src={foto} alt="" className="h-full w-full object-cover" />
+        {resolved ? (
+          <img src={resolved} alt="" className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-amber-100/25">
             <User className="h-1/3 w-1/3" />

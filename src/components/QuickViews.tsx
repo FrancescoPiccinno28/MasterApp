@@ -1,4 +1,4 @@
-import Avatar from './Avatar'
+import PresentableAvatar from './PresentableAvatar'
 import Collapsible from './Collapsible'
 import { STAT_FIELDS } from '../constants/stats'
 import type { Mostro, Pg, Png, Statistiche } from '../types'
@@ -27,7 +27,7 @@ export function PgQuickView({
   return (
     <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
       <div className="flex items-center gap-4">
-        <Avatar src={item.foto} size={88} />
+        <PresentableAvatar src={item.foto} fotoId={item.fotoId} nome={item.nome} size={88} />
         <div>
           <p className="font-medium text-amber-100">{item.nome}</p>
           <p className="text-sm text-amber-100/50">
@@ -80,7 +80,7 @@ export function PngQuickView({
   return (
     <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
       <div className="flex items-center gap-4">
-        <Avatar src={item.foto} size={88} />
+        <PresentableAvatar src={item.foto} fotoId={item.fotoId} nome={item.nome} size={88} />
         <div>
           <div className="flex items-center gap-2">
             <p className="font-medium text-amber-100">{item.nome}</p>
@@ -130,7 +130,7 @@ export function MostroQuickView({ item }: { item: Mostro }) {
   return (
     <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
       <div className="flex items-center gap-4">
-        <Avatar src={item.foto} size={88} />
+        <PresentableAvatar src={item.foto} fotoId={item.fotoId} nome={item.nome} size={88} />
         <div>
           <p className="font-medium text-amber-100">{item.nome}</p>
           <p className="text-sm text-amber-100/50">
@@ -157,6 +157,7 @@ export function MostroQuickView({ item }: { item: Mostro }) {
 
       {item.tratti && <DetailBlock label="Tratti" value={item.tratti} />}
       {item.azioni && <DetailBlock label="Azioni" value={item.azioni} />}
+      {item.reazioni && <DetailBlock label="Reazioni" value={item.reazioni} />}
       {item.azioniLeggendarie && <DetailBlock label="Azioni leggendarie" value={item.azioniLeggendarie} />}
       {item.descrizione && <DetailBlock label="Descrizione" value={item.descrizione} />}
     </div>

@@ -1,26 +1,125 @@
-# MasterApp
+# MasterApp — gestionale per Dungeon Master
 
-App locale per Dungeon Master, sviluppata con React + Vite + TypeScript.
-Nessun dato lascia il tuo computer: tutto viene salvato nel `localStorage` del browser.
+Applicazione web **locale** per chi dirige una campagna di *Dungeons & Dragons* (5ª edizione): tiene in un unico posto quest, diario, personaggi, luoghi, oggetti, incantesimi e appunti, e offre durante la sessione una **mappa interattiva** (virtual tabletop) con nebbia di guerra, token, combattimento a turni e una **schermata separata per i giocatori** da mostrare su un secondo monitor.
+
+Realizzata con **React 19**, **TypeScript**, **Vite** e **Tailwind CSS**. Non ha backend né account: funziona interamente nel browser e i dati restano sul tuo computer.
+
+---
+
+## ⚠️ Avviso legale
+
+Questo è un **progetto amatoriale, realizzato per diletto**, senza scopo commerciale e **non affiliato, sponsorizzato né approvato** da Wizards of the Coast.
+
+*Dungeons & Dragons*, *D&D* e i relativi marchi, regole, mostri, ambientazioni e illustrazioni sono di proprietà dei rispettivi titolari dei diritti (Wizards of the Coast LLC / Hasbro). L'autore non vanta alcun diritto su di essi.
+
+- Il repository contiene **solo codice sorgente originale**: **non include** manuali, schede di mostri, incantesimi, illustrazioni o altro materiale protetto.
+- I contenuti della campagna (personaggi, mappe, immagini, testi) li inserisci tu e restano sul tuo computer: usa solo materiale di cui hai i diritti.
+- Se sei titolare di diritti e ritieni che qualcosa in questo repository li violi, apri una *issue*: il contenuto segnalato sarà rimosso tempestivamente.
+
+---
+
+## Funzionalità
+
+### Gestione della campagna
+
+| Sezione | Cosa permette di fare |
+| --- | --- |
+| **Panoramica** | Riepilogo della campagna: conteggi delle sezioni, missioni attive e ultime voci di diario |
+| **Quest** | Missioni con obiettivi, descrizione, ricompensa e stato (attiva, completata, fallita, in pausa) |
+| **Diario** | Voci di diario datate della campagna |
+| **Calendario** | Orologio di gioco (giorno e ora) ed elenco degli eventi; il prossimo evento è sempre visibile nel menu laterale |
+| **PG / PNG** | Schede dei personaggi giocanti e non giocanti: statistiche, inventario, foto, fazione, backstory estesa e collegamenti tra personaggi; per i PNG anche i dati di combattimento |
+| **Fazione** | Fazioni con allineamento e descrizione |
+| **Luoghi** | Luoghi con sottozone, PNG presenti, quest collegate e oggetti trovabili |
+| **Oggetti e Armi** | Armi, armature, oggetti e consumabili, assegnabili ai personaggi |
+| **Incantesimi** | Elenco di incantesimi con livello e scuola |
+| **Appunti** | Appunti liberi; la barra di sessione ne tiene uno per ogni sessione di gioco |
+| **Idea** | Spunti narrativi collegabili a luoghi, PG e PNG |
+| **Incontri** | Incontri pre-preparati (elenco di mostri con quantità), richiamabili con un click in Map Mode |
+| **Scene** | Descrizioni pronte da leggere o riassumere ai giocatori, ritrovabili al volo anche dalla mappa |
+| **Loading Cards** | Curiosità e informazioni mostrate a rotazione sullo schermo dei giocatori durante le attese |
+| **Immagini** | Galleria di immagini da mostrare ai giocatori |
+
+### Map Mode (virtual tabletop)
+
+Una schermata a tutto schermo pensata per condurre la sessione:
+
+- **Mappe** con immagine di sfondo, organizzabili in **gruppi** (cartelle).
+- **Griglia** regolabile (dimensione, offset per allinearla a una griglia già presente sull'immagine, unità di misura in metri o piedi).
+- **Token** per PG, PNG, mostri e oggetti: si trascinano sulla mappa, si ridimensionano seguendo le taglie di D&D, si possono nascondere ai giocatori e mostrano le **condizioni** standard (avvelenato, prono, ecc.).
+- **Combattimento**: barra laterale per iniziativa, ordine dei turni e punti ferita.
+- **Nebbia di guerra** a mano libera, con pennello e gomma, che nasconde del tutto la zona ai giocatori e per il DM resta semitrasparente.
+- **Overlay d'area** (cerchio, cono, rettangolo) e **puntatore laser** con onda radar per indicare un punto.
+- **Note sulla mappa**: segnalini numerati con descrizioni, visibili solo al DM.
+- **Bestiario** (sezione Mostri) con schede in stile manuale dei mostri, da trascinare sulla mappa; gli **Incontri** fanno apparire un gruppo di mostri in un colpo solo.
+- **Appunto rapido** da tastiera (`Cmd`/`Ctrl` + `J`) e accesso veloce alle Scene senza uscire dalla mappa.
+
+### Modalità spettatore
+
+Il pulsante **Modalità spettatore** apre una seconda finestra del browser, da trascinare su un secondo monitor o un proiettore. Non mostra mai sidebar o controlli del DM. Di default mostra le Loading Cards a rotazione; quando decidi di **presentare** una foto o una mappa, la sostituisce a schermo intero. I token trascinati su un lato si aggiornano in tempo reale sull'altro, e la vista mappa supporta lo zoom a pizzico.
+
+Le due finestre comunicano tramite `BroadcastChannel` e `localStorage`, quindi devono essere nello stesso browser.
+
+---
 
 ## Avvio
+
+Serve [Node.js](https://nodejs.org/) 20.19 o superiore.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Apri l'indirizzo mostrato in terminale (di solito http://localhost:5173).
+Apri l'indirizzo mostrato nel terminale (di norma <http://localhost:5173>).
 
-## Build di produzione
+| Comando | Cosa fa |
+| --- | --- |
+| `npm run dev` | Avvia il server di sviluppo |
+| `npm run build` | Controlla i tipi e crea la build di produzione in `dist/` |
+| `npm run preview` | Serve in locale la build di produzione |
+| `npm run lint` | Esegue [oxlint](https://oxc.rs/docs/guide/usage/linter) |
 
-```bash
-npm run build
-npm run preview
+---
+
+## Dati e privacy
+
+**Il repository non contiene alcun database né dato di campagna: all'avvio l'app è vuota e i contenuti (quest, personaggi, mappe, immagini…) li inserisce chi la usa.** Tutto ciò che inserisci resta nel tuo browser:
+
+- le collezioni (quest, personaggi, mappe, ecc.) sono salvate in `localStorage`;
+- le immagini caricate (foto e sfondi delle mappe) sono salvate in **IndexedDB**, che ha una quota molto più ampia.
+
+Di conseguenza:
+
+- ogni browser (e ogni indirizzo/porta) ha i propri dati: cambiando browser parti da zero;
+- **cancellare i dati del sito dal browser elimina la campagna**; non c'è ancora una funzione di esportazione/backup integrata.
+
+**Unica eccezione di rete — importazione dei mostri da pagina web (facoltativa).** Nella sezione Mostri puoi importare una scheda incollando l'indirizzo di una pagina web. In quel caso l'app invia richieste di sola lettura a servizi pubblici di terze parti (`r.jina.ai` e, come riserva, `api.allorigins.win`) che ricevono l'indirizzo della pagina indicata. Se non usi questa funzione, l'app non fa alcuna richiesta di rete. Importa solo contenuti che hai il diritto di usare.
+
+---
+
+## Struttura del progetto
+
+```
+src/
+├── main.tsx · App.tsx   Punto di ingresso, rotte e layout
+├── nav.ts               Voci del menu laterale
+├── pages/               Una pagina per sezione (Quest, Diario, Luoghi, MapMode, SpectatorView…)
+├── components/          Componenti condivisi (sidebar, CRUD generico, token, nebbia, overlay…)
+├── store/               Stato e persistenza: collezioni su localStorage, immagini su IndexedDB,
+│                        canali di sincronizzazione con la finestra spettatore
+├── hooks/               Hook per immagini e zoom
+├── types/               Tipi del dominio (Quest, Pg, Png, Mappa, Mostro…)
+├── constants/           Condizioni, taglie e caratteristiche
+└── utils/               Utilità per file, token e importazione mostri
 ```
 
-## Sezioni
+---
 
-- **Panoramica**: riepilogo della campagna (conteggi Quest/Png/Luoghi/Oggetti e Armi/Incantesimi/Appunti, missioni attive e ultime voci di diario).
-- **Quest**, **Diario**, **Png**, **Fazione**, **Luoghi**, **Oggetti e Armi**, **Incantesimi**, **Appunti**, **Idea**: sezioni con elenco, creazione, modifica ed eliminazione.
-- **Map Mode**: segnaposto, funzionalità da sviluppare in seguito.
+## Tecnologie
+
+- [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
+- [Vite](https://vite.dev/)
+- [Tailwind CSS](https://tailwindcss.com/)
+- [React Router](https://reactrouter.com/) (con `HashRouter`)
+- [Lucide](https://lucide.dev/) per le icone

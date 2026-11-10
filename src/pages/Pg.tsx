@@ -7,11 +7,13 @@ import Avatar from '../components/Avatar'
 import PresentableAvatar from '../components/PresentableAvatar'
 import CharacterCard from '../components/CharacterCard'
 import Collapsible from '../components/Collapsible'
+import BackstoryModal from '../components/BackstoryModal'
+import type { PersonaggioRef } from '../components/BackstoryModal'
 import { useCollection } from '../store/useCollection'
 import { STORAGE_KEYS } from '../store/keys'
-import { fileToDataUrl } from '../utils/file'
+import { fileToStoredFotoId } from '../utils/file'
 import { STAT_FIELDS, EMPTY_STATS } from '../constants/stats'
-import type { Fazione, OggettoArma, Pg, Statistiche } from '../types'
+import type { Fazione, OggettoArma, Pg, Png, Statistiche } from '../types'
 
 const EMPTY_FORM = {
   nome: '',
@@ -20,6 +22,7 @@ const EMPTY_FORM = {
   livello: '',
   background: '',
   foto: '',
+  fotoId: '',
   fazioneId: '',
   hp: '',
   ca: '',
@@ -36,12 +39,14 @@ export default function PgSection() {
   const { items, add, update, remove } = useCollection<Pg>(STORAGE_KEYS.pg)
   const { items: fazioni } = useCollection<Fazione>(STORAGE_KEYS.fazione)
   const { items: oggetti, update: updateOggetto } = useCollection<OggettoArma>(STORAGE_KEYS.oggetti)
+  const { items: pngs } = useCollection<Png>(STORAGE_KEYS.png)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [isOpen, setIsOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [backstoryId, setBackstoryId] = useState<string | null>(null)
   const [form, setForm] = useState<PgFormState>(EMPTY_FORM)
   const [inventoryDraft, setInventoryDraft] = useState('')
 
@@ -53,6 +58,20 @@ export default function PgSection() {
   const detailItem = detailId ? (sorted.find((i) => i.id === detailId) ?? null) : null
   const fazioneName = (id?: string) => fazioni.find((f) => f.id === id)?.nome
   const oggettoByNome = (nome: string) => oggetti.find((o) => o.nome === nome)
+
+  // Tutti i pg e png, in un unico elenco omogeneo: serve sia per il menu a
+  // tendina dei collegamenti nella scheda backstory, sia per risolvere gli
+  // id già collegati (che possono puntare sia a un pg che a un png) in un
+  // nome da mostrare.
+  const tuttiPersonaggi: PersonaggioRef[] = useMemo(
+    () => [
+      ...items.map((p) => ({ id: p.id, tipo: 'pg' as const, nome: p.nome })),
+      ...pngs.map((p) => ({ id: p.id, tipo: 'png' as const, nome: p.nome })),
+    ],
+    [items, pngs],
+  )
+  const collegamentiOf = (id: string): string[] =>
+    items.find((p) => p.id === id)?.collegamenti ?? pngs.find((p) => p.id === id)?.collegamenti ?? []
 
   // Apre automaticamente la scheda di un pg specifico se si arriva da un link esterno
   // (es. dalla scheda di un oggetto assegnato).
@@ -82,6 +101,7 @@ export default function PgSection() {
       livello: item.livello ?? '',
       background: item.background ?? '',
       foto: item.foto ?? '',
+      fotoId: item.fotoId ?? '',
       fazioneId: item.fazioneId ?? '',
       hp: item.hp ?? '',
       ca: item.ca ?? '',
@@ -105,8 +125,8 @@ export default function PgSection() {
 
   const handlePhoto = async (file: File | undefined) => {
     if (!file) return
-    const dataUrl = await fileToDataUrl(file)
-    setForm((s) => ({ ...s, foto: dataUrl }))
+    const fotoId = await fileToStoredFotoId(file)
+    setForm((s) => ({ ...s, foto: '', fotoId }))
   }
 
   const addInventoryItem = () => {
@@ -167,6 +187,7 @@ export default function PgSection() {
               key={item.id}
               nome={item.nome}
               foto={item.foto}
+              fotoId={item.fotoId}
               onClick={() => setDetailId(item.id)}
               onEdit={() => openEdit(item)}
               onDelete={() => handleDelete(item.id)}
@@ -182,7 +203,7 @@ export default function PgSection() {
             className="max-h-[70vh] space-y-5 overflow-y-auto pr-1"
           >
             <div className="flex items-center gap-4">
-              <Avatar src={form.foto} size={80} />
+              <Avatar src={form.foto} fotoId={form.fotoId} size={80} />
               <label className="cursor-pointer rounded-lg border border-amber-900/40 px-3 py-1.5 text-xs text-amber-100/70 hover:bg-amber-900/20">
                 Carica foto
                 <input
@@ -192,10 +213,10 @@ export default function PgSection() {
                   onChange={(e) => handlePhoto(e.target.files?.[0])}
                 />
               </label>
-              {form.foto && (
+              {(form.foto || form.fotoId) && (
                 <button
                   type="button"
-                  onClick={() => setForm((s) => ({ ...s, foto: '' }))}
+                  onClick={() => setForm((s) => ({ ...s, foto: '', fotoId: '' }))}
                   className="text-xs text-amber-100/40 hover:text-red-300"
                 >
                   Rimuovi
@@ -374,7 +395,7 @@ export default function PgSection() {
         <Modal title={detailItem.nome} onClose={() => setDetailId(null)}>
           <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
             <div className="flex items-center gap-4">
-              <PresentableAvatar src={detailItem.foto} nome={detailItem.nome} size={88} />
+              <PresentableAvatar src={detailItem.foto} fotoId={detailItem.fotoId} nome={detailItem.nome} size={88} />
               <div>
                 <p className="font-medium text-amber-100">{detailItem.nome}</p>
                 <p className="text-sm text-amber-100/50">
@@ -428,6 +449,42 @@ export default function PgSection() {
             )}
 
             {detailItem.note && <DetailBlock label="Note" value={detailItem.note} />}
+
+            <div className="rounded-lg border border-amber-900/30 bg-[#14110f] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-medium uppercase tracking-wide text-amber-100/40">Backstory</h4>
+                <button
+                  type="button"
+                  onClick={() => setBackstoryId(detailItem.id)}
+                  className="text-xs font-medium text-amber-300 hover:underline"
+                >
+                  {detailItem.backstory ? 'Modifica' : 'Aggiungi'}
+                </button>
+              </div>
+              {detailItem.backstory ? (
+                <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-amber-100/70">
+                  {detailItem.backstory}
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-amber-100/30">Nessuna backstory ancora.</p>
+              )}
+              {(detailItem.collegamenti?.length ?? 0) > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {detailItem.collegamenti!.map((id) => {
+                    const ref = tuttiPersonaggi.find((p) => p.id === id)
+                    if (!ref) return null
+                    return (
+                      <span
+                        key={id}
+                        className="rounded-full bg-amber-900/30 px-2 py-0.5 text-[11px] text-amber-200/70"
+                      >
+                        {ref.nome} ({ref.tipo.toUpperCase()})
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="mt-6 flex justify-end gap-2 border-t border-amber-900/30 pt-4">
@@ -450,6 +507,27 @@ export default function PgSection() {
           </div>
         </Modal>
       )}
+
+      {backstoryId && (() => {
+        const item = items.find((i) => i.id === backstoryId)
+        if (!item) return null
+        return (
+          <BackstoryModal
+            nome={item.nome}
+            backstory={item.backstory ?? ''}
+            collegamenti={item.collegamenti ?? []}
+            opzioni={tuttiPersonaggi.filter((p) => p.id !== item.id)}
+            collegatoDa={tuttiPersonaggi.filter(
+              (p) => p.id !== item.id && collegamentiOf(p.id).includes(item.id),
+            )}
+            onSave={({ backstory, collegamenti }) => {
+              update(item.id, { backstory, collegamenti } as unknown as Partial<Pg>)
+              setBackstoryId(null)
+            }}
+            onClose={() => setBackstoryId(null)}
+          />
+        )
+      })()}
     </div>
   )
 }
