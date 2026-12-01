@@ -1,4 +1,69 @@
-# MasterApp — gestionale per Dungeon Master
+**English** · [Italiano](#versione-italiana)
+
+# MasterApp — campaign manager for Dungeon Masters
+
+A **local** web application for running a *Dungeons & Dragons* (5th edition) campaign. It keeps quests, journal, characters, locations, items, spells and notes in one place and, during the session, provides an **interactive map** (virtual tabletop) with fog of war, tokens, turn-based combat and a **separate player view** for a second monitor.
+
+Built with **React 19**, **TypeScript**, **Vite** and **Tailwind CSS**. It has no backend and no accounts: it runs entirely in the browser and the data stays on your computer.
+
+## Legal notice
+
+This is a **hobby project** with no commercial purpose, **not affiliated with, sponsored or endorsed** by Wizards of the Coast. *Dungeons & Dragons*, *D&D* and the related trademarks, rules and content belong to their respective owners. The repository contains **only original source code**: no rulebooks, monster stat blocks, spells or artwork. Campaign content is entered by the user and stays on their computer.
+
+## Features
+
+**Campaign management** — overview, quests with status, dated journal, in-game calendar and clock, player and non-player character sheets with links between characters, factions, locations with sub-areas, items and weapons, spells, free notes and per-session notes, story ideas, pre-built encounters, read-aloud scenes, loading cards and an image gallery.
+
+**Map Mode (virtual tabletop)**
+
+- Maps with background images, organised in groups, and an adjustable grid (size, offset, metres or feet).
+- Tokens for characters, monsters and objects, sized by D&D creature size, with standard conditions and the option to hide them from players.
+- Combat sidebar with initiative, turn order and hit points.
+- Freehand **fog of war** (brush and eraser), area overlays (circle, cone, rectangle) and a laser pointer.
+- DM-only numbered map notes, a monster bestiary and one-click encounters.
+
+**Player view** — a second browser window for a monitor or projector that never shows DM controls. Tokens moved in one window update **in real time** in the other: the two windows are kept in sync through the `BroadcastChannel` API and `localStorage`.
+
+## Getting started
+
+Requires [Node.js](https://nodejs.org/) 20.19 or later.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the address shown in the terminal (usually <http://localhost:5173>).
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Type-check and build for production into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | Run oxlint |
+
+## Data and privacy
+
+The repository contains no database or campaign data: the app starts empty. Collections are saved in `localStorage` and uploaded images in **IndexedDB**. Clearing the site data in the browser deletes the campaign. The only network request is the optional import of a monster sheet from a web page, which sends the page address to public read-only services (`r.jina.ai`, with `api.allorigins.win` as fallback).
+
+## Project structure
+
+```
+src/
+├── main.tsx · App.tsx   Entry point, routes and layout
+├── pages/               One page per section (Quests, Journal, Locations, MapMode, SpectatorView…)
+├── components/          Shared components (sidebar, generic CRUD, tokens, fog, overlays…)
+├── store/               State and persistence: localStorage, IndexedDB, sync channels with the player view
+├── hooks/ · types/ · constants/ · utils/
+```
+
+---
+
+<a id="versione-italiana"></a>
+
+## Versione italiana
+
+### MasterApp — gestionale per Dungeon Master
 
 Applicazione web **locale** per chi dirige una campagna di *Dungeons & Dragons* (5ª edizione): tiene in un unico posto quest, diario, personaggi, luoghi, oggetti, incantesimi e appunti, e offre durante la sessione una **mappa interattiva** (virtual tabletop) con nebbia di guerra, token, combattimento a turni e una **schermata separata per i giocatori** da mostrare su un secondo monitor.
 
